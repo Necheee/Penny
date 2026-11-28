@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import { fromMinorUnits, toMinorUnits } from '../utils/money';
-import { mergeCartItems, readCart, resolveCartItems } from './cartStorage';
 
 const CartContext = createContext();
 
@@ -14,19 +13,24 @@ export function CartProvider({ children }) {
   }, [user?.id]);
 
   const [cartItems, setCartItems] = useState(() => {
-    return readCart(localStorage, storageKey);
+    try {
+      const activeKey = user?.id ? `penny_cart_${user.id}` : 'penny_cart_guest';
+      const saved = localStorage.getItem(activeKey) || localStorage.getItem('penny_cart');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
   });
   const [isCartOpen, setIsCartOpen] = useState(false);
   const isInitialSyncDone = useRef(false);
-  const previousStorageKey = useRef(storageKey);
 
   // Sync to Cloud Cart Helper
   const syncCartToCloud = useCallback(async (items) => {
-    if (!user?.email) return false;
+    if (!user?.email) return;
     const token = localStorage.getItem('penny_customer_token');
-    if (!token) return false;
+    if (!token) return;
     try {
-      const response = await fetch('/api/auth/cart', {
+      await fetch('/api/auth/cart', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -38,14 +42,8 @@ export function CartProvider({ children }) {
           cart: items,
         }),
       });
-      if (!response.ok) {
-        console.warn(`Cloud cart sync failed with status ${response.status}.`);
-        return false;
-      }
-      return true;
     } catch (e) {
       console.warn('Cloud cart sync notice:', e.message);
-      return false;
     }
   }, [user?.email, user?.id]);
 
@@ -54,8 +52,6 @@ export function CartProvider({ children }) {
     if (!user?.email) return;
     const token = localStorage.getItem('penny_customer_token');
     if (!token) return;
-    const localCart = readCart(localStorage, storageKey);
-    const guestCart = readCart(localStorage, 'penny_cart_guest');
     try {
       const res = await fetch(`/api/auth/cart?email=${encodeURIComponent(user.email)}&userId=${encodeURIComponent(user.id || '')}`, {
         headers: {
@@ -65,16 +61,13 @@ export function CartProvider({ children }) {
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.cart)) {
-          const resolvedCart = resolveCartItems({
-            cloudCart: data.cart,
-            localCart,
-            guestCart,
-          });
-          setCartItems(resolvedCart);
-          localStorage.setItem(storageKey, JSON.stringify(resolvedCart));
-
-          if (guestCart.length > 0 && await syncCartToCloud(resolvedCart)) {
-            localStorage.removeItem('penny_cart_guest');
+          const cloudCart = data.cart;
+          if (cloudCart.length > 0) {
+            setCartItems(cloudCart);
+            localStorage.setItem(storageKey, JSON.stringify(cloudCart));
+          } else {
+            setCartItems([]);
+            localStorage.setItem(storageKey, JSON.stringify([]));
           }
           isInitialSyncDone.current = true;
         }
@@ -82,16 +75,17 @@ export function CartProvider({ children }) {
     } catch (err) {
       console.warn('Could not fetch cloud cart:', err.message);
     }
-  }, [user?.email, user?.id, storageKey, syncCartToCloud]);
+  }, [user?.email, user?.id, storageKey]);
 
-  // Sync cloud cart on login, email change, or window focus; keep guest carts between visits.
+  // Sync cloud cart on login, email change, or window focus, and IMMEDIATELY wipe on logout
   useEffect(() => {
     if (user?.email) {
-      const userSaved = readCart(localStorage, storageKey);
-      const guestSaved = readCart(localStorage, 'penny_cart_guest');
-      if (userSaved.length > 0 || guestSaved.length > 0) {
-        setCartItems(mergeCartItems(userSaved, guestSaved));
-      }
+      try {
+        const userSaved = localStorage.getItem(storageKey);
+        if (userSaved) {
+          setCartItems(JSON.parse(userSaved));
+        }
+      } catch {}
 
       fetchCloudCart();
 
@@ -101,20 +95,22 @@ export function CartProvider({ children }) {
       window.addEventListener('focus', onFocus);
       return () => window.removeEventListener('focus', onFocus);
     } else {
+      // User logged out: immediately wipe in-memory cart state so guest view is 100% empty
       isInitialSyncDone.current = false;
-      setCartItems(readCart(localStorage, 'penny_cart_guest'));
+      setCartItems([]);
+      try {
+        localStorage.removeItem('penny_cart_guest');
+        localStorage.removeItem('penny_cart');
+      } catch {}
     }
   }, [user?.email, user?.id, storageKey, fetchCloudCart]);
 
-  // Persist only to the active user's key so one account's cart cannot leak to another.
+  // Keep cartItems synchronized in localStorage & push updates to cloud
   useEffect(() => {
-    if (previousStorageKey.current !== storageKey) {
-      previousStorageKey.current = storageKey;
-      return;
-    }
-
     try {
       localStorage.setItem(storageKey, JSON.stringify(cartItems));
+      // Keep legacy key in sync for any outer consumers
+      localStorage.setItem('penny_cart', JSON.stringify(cartItems));
     } catch (e) {
       console.warn('Could not persist cart to storage:', e);
     }
@@ -185,8 +181,7 @@ export function CartProvider({ children }) {
     setCartItems([]);
     try {
       localStorage.setItem(storageKey, JSON.stringify([]));
-      localStorage.removeItem('penny_cart_guest');
-      localStorage.removeItem('penny_cart');
+      localStorage.setItem('penny_cart', JSON.stringify([]));
     } catch {}
     syncCartToCloud([]);
   };
