@@ -747,6 +747,9 @@ export default function AdminDashboard() {
 
   // Update Order Status
   const handleUpdateOrderStatus = async (orderId, newStatus) => {
+    const previousOrder = orders.find(ord => ord.id === orderId);
+    const previousStatus = previousOrder?.status;
+
     setOrders(prev => prev.map(ord => ord.id === orderId ? { ...ord, status: newStatus } : ord));
     if (selectedOrder && selectedOrder.id === orderId) {
       setSelectedOrder(prev => ({ ...prev, status: newStatus }));
@@ -758,22 +761,53 @@ export default function AdminDashboard() {
         headers: adminAuthHeaders(),
         body: JSON.stringify({ status: newStatus }),
       });
-      if (response.ok) {
-        setEmailNotificationMsg(`Order #${orderId} status set to "${newStatus}". Customer notification email dispatched.`);
-        setTimeout(() => setEmailNotificationMsg(''), 4500);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) {
+        if (previousStatus) {
+          setOrders(prev => prev.map(ord => ord.id === orderId ? { ...ord, status: previousStatus } : ord));
+          if (selectedOrder && selectedOrder.id === orderId) {
+            setSelectedOrder(prev => ({ ...prev, status: previousStatus }));
+          }
+        }
+        setEmailNotificationMsg({
+          type: 'error',
+          text: data.message || `Could not update order #${orderId} status.`,
+        });
+      } else if (data.emailSent === false) {
+        setEmailNotificationMsg({
+          type: 'warning',
+          text: `Order #${orderId} status updated to "${newStatus}", but the customer email could not be delivered${data.emailError ? ` (${data.emailError})` : ''}.`,
+        });
+      } else {
+        setEmailNotificationMsg({
+          type: 'success',
+          text: `Order #${orderId} status set to "${newStatus}". Customer notification email dispatched.`,
+        });
       }
+      setTimeout(() => setEmailNotificationMsg(null), 5000);
     } catch (e) {
       console.warn('Could not sync status update with backend:', e);
+      if (previousStatus) {
+        setOrders(prev => prev.map(ord => ord.id === orderId ? { ...ord, status: previousStatus } : ord));
+        if (selectedOrder && selectedOrder.id === orderId) {
+          setSelectedOrder(prev => ({ ...prev, status: previousStatus }));
+        }
+      }
+      setEmailNotificationMsg({
+        type: 'error',
+        text: 'Network error while updating order status.',
+      });
+      setTimeout(() => setEmailNotificationMsg(null), 5000);
     }
   };
 
   // Confirm Bank Transfer Payment and Send Customer Email Receipt
   const [confirmingPaymentId, setConfirmingPaymentId] = useState(null);
-  const [emailNotificationMsg, setEmailNotificationMsg] = useState('');
+  const [emailNotificationMsg, setEmailNotificationMsg] = useState(null);
 
   const handleConfirmBankPayment = async (orderId) => {
     setConfirmingPaymentId(orderId);
-    setEmailNotificationMsg('');
+    setEmailNotificationMsg(null);
 
     try {
       const response = await fetch(`/api/payments/orders/${orderId}/confirm-payment`, {
@@ -781,32 +815,40 @@ export default function AdminDashboard() {
         headers: adminAuthHeaders(),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
-      if (response.ok && data.success) {
-        setOrders(prev => prev.map(ord => ord.id === orderId ? { ...ord, paymentConfirmed: true, status: 'Processing' } : ord));
-        if (selectedOrder && selectedOrder.id === orderId) {
-          setSelectedOrder(prev => ({ ...prev, paymentConfirmed: true, status: 'Processing' }));
-        }
-        setEmailNotificationMsg(`Payment verified! Official receipt & confirmation email dispatched to customer.`);
-      } else {
-        // Optimistic local update if server endpoint is busy
-        setOrders(prev => prev.map(ord => ord.id === orderId ? { ...ord, paymentConfirmed: true, status: 'Processing' } : ord));
-        if (selectedOrder && selectedOrder.id === orderId) {
-          setSelectedOrder(prev => ({ ...prev, paymentConfirmed: true, status: 'Processing' }));
-        }
-        setEmailNotificationMsg(`Payment confirmed & receipt email sent to customer.`);
+      if (!response.ok || !data.success) {
+        setEmailNotificationMsg({
+          type: 'error',
+          text: data.message || `Failed to confirm payment for order #${orderId}. Please check your admin session.`,
+        });
+        return;
       }
-    } catch (err) {
-      console.warn('Confirm payment endpoint error:', err);
+
       setOrders(prev => prev.map(ord => ord.id === orderId ? { ...ord, paymentConfirmed: true, status: 'Processing' } : ord));
       if (selectedOrder && selectedOrder.id === orderId) {
         setSelectedOrder(prev => ({ ...prev, paymentConfirmed: true, status: 'Processing' }));
       }
-      setEmailNotificationMsg(`Payment confirmed & receipt email queued.`);
+      if (data.emailSent === false) {
+        setEmailNotificationMsg({
+          type: 'warning',
+          text: `Payment verified for #${orderId}, but the receipt email failed to send${data.emailError ? ` (${data.emailError})` : ''}.`,
+        });
+      } else {
+        setEmailNotificationMsg({
+          type: 'success',
+          text: `Payment verified! Official receipt & confirmation email dispatched to customer.`,
+        });
+      }
+    } catch (err) {
+      console.warn('Confirm payment endpoint error:', err);
+      setEmailNotificationMsg({
+        type: 'error',
+        text: 'Network error occurred while confirming payment. Please try again.',
+      });
     } finally {
       setConfirmingPaymentId(null);
-      setTimeout(() => setEmailNotificationMsg(''), 6000);
+      setTimeout(() => setEmailNotificationMsg(null), 6000);
     }
   };
 
@@ -875,18 +917,25 @@ export default function AdminDashboard() {
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setReplyFeedback({ type: 'success', text: `Email reply dispatched to ${replyModalMessage.email} successfully!` });
+        setReplyFeedback({
+          type: data.emailSent === false ? 'error' : 'success',
+          text: data.emailSent === false
+            ? `Reply saved in client portal, but email dispatch failed${data.emailError ? `: ${data.emailError}` : '.'}`
+            : `Email reply dispatched to ${replyModalMessage.email} successfully!`,
+        });
         setMessages(prev => prev.map(m => m.id === replyModalMessage.id ? { 
           ...m, 
           status: 'replied', 
           reply: replyText.trim(),
           repliedAt: new Date().toISOString()
         } : m));
-        setTimeout(() => {
-          setReplyModalMessage(null);
-          setReplyText('');
-          setReplyFeedback({ type: '', text: '' });
-        }, 1800);
+        if (data.emailSent !== false) {
+          setTimeout(() => {
+            setReplyModalMessage(null);
+            setReplyText('');
+            setReplyFeedback({ type: '', text: '' });
+          }, 1800);
+        }
       } else {
         setReplyFeedback({ type: 'error', text: data.message || 'Failed to dispatch email reply.' });
       }
@@ -1858,9 +1907,21 @@ export default function AdminDashboard() {
           </div>
 
           {emailNotificationMsg && (
-            <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2.5 rounded-xs animate-in fade-in">
-              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>{emailNotificationMsg}</span>
+            <div className={`p-3.5 border text-xs flex items-center gap-2.5 rounded-xs animate-in fade-in ${
+              emailNotificationMsg.type === 'error'
+                ? 'bg-red-50 border-red-200 text-red-800'
+                : emailNotificationMsg.type === 'warning'
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            }`}>
+              <Check className={`w-4 h-4 shrink-0 ${
+                emailNotificationMsg.type === 'error'
+                  ? 'text-red-600'
+                  : emailNotificationMsg.type === 'warning'
+                  ? 'text-amber-600'
+                  : 'text-emerald-600'
+              }`} />
+              <span>{typeof emailNotificationMsg === 'string' ? emailNotificationMsg : emailNotificationMsg.text}</span>
             </div>
           )}
 

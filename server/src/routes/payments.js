@@ -748,13 +748,17 @@ router.patch('/orders/:id/status', requireAuth, requireAdmin, async (req, res) =
         }
         const dbRes = await pool.query(`${relationalOrderSelect} WHERE o.id = $1 GROUP BY o.id`, [id]);
         order = dbRes.rows[0] ? mapDbOrder(dbRes.rows[0]) : null;
+        let emailResult = { success: false };
         if (order) {
-          sendOrderStatusUpdateEmail(order, status).catch(err => {
+          emailResult = await sendOrderStatusUpdateEmail(order, status).catch(err => {
             console.warn('[ORDERS] Background status email dispatch failed:', err.message);
+            return { success: false, error: err.message };
           });
         }
         return res.status(200).json({
           success: true,
+          emailSent: Boolean(emailResult?.success),
+          emailError: emailResult?.error || null,
           message: `Order status updated to ${status}.`,
           order,
         });
@@ -810,12 +814,17 @@ router.post('/orders/:id/confirm-payment', requireAuth, requireAdmin, async (req
             message: 'Order not found.',
           });
         }
-        sendOrderConfirmationEmail(order).catch(err => {
+        const emailResult = await sendOrderConfirmationEmail(order).catch(err => {
           console.warn('[ORDERS] Background email sending failed:', err.message);
+          return { success: false, error: err.message };
         });
         return res.status(200).json({
           success: true,
-          message: 'Bank transfer confirmed successfully and receipt email sent to customer.',
+          emailSent: Boolean(emailResult?.success),
+          emailError: emailResult?.error || null,
+          message: emailResult?.success
+            ? 'Bank transfer confirmed successfully and receipt email sent to customer.'
+            : 'Bank transfer confirmed successfully, though receipt email could not be delivered.',
           order,
         });
       }

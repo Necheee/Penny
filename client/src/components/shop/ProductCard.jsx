@@ -95,7 +95,7 @@ export default function ProductCard({ product }) {
       </p>
       
       {/* Visual Color Swatches & Add to Cart Button */}
-      <div className="flex items-center justify-between gap-2 mt-auto pt-1">
+      <div className="flex flex-col items-stretch sm:flex-row sm:items-center sm:justify-between gap-2 mt-auto pt-1">
         {product.colors && product.colors.length > 0 ? (
           <div className="flex space-x-1.5 items-center">
             {product.colors.slice(0, 4).map((color, idx) => (
@@ -110,13 +110,13 @@ export default function ProductCard({ product }) {
               <span className="text-[9px] text-neutral-400 font-mono">+{product.colors.length - 4}</span>
             )}
           </div>
-        ) : <div />}
+        ) : <div className="hidden sm:block" />}
 
         <button
           type="button"
           onClick={handleAddToCart}
           disabled={product.isArchived || product.inStock === false}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-xs transition-all shadow-xs z-10 cursor-pointer ${
+          className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0 rounded-xs transition-all shadow-xs z-10 cursor-pointer ${
             product.isArchived || product.inStock === false
               ? 'bg-neutral-200 text-neutral-400 cursor-not-allowed'
               : isAdded

@@ -188,11 +188,17 @@ export const generateOrderReceiptHtml = (order) => {
  * Dispatches confirmation receipt email to the customer
  */
 export const sendOrderConfirmationEmail = async (order) => {
+  if (!order || !order.email) {
+    return { success: false, error: 'Customer email address is missing.' };
+  }
+
   const receiptHtml = generateOrderReceiptHtml(order);
   const fromHeader = getFromAddress('PENNY');
 
   let previewUrl = null;
   let info = null;
+  let mailSent = false;
+  let mailError = null;
 
   try {
     const mailer = await getTransporter();
@@ -205,18 +211,23 @@ export const sendOrderConfirmationEmail = async (order) => {
         html: receiptHtml,
       });
 
+      mailSent = true;
       previewUrl = nodemailer.getTestMessageUrl(info) || null;
+    } else {
+      mailError = 'Email transporter could not be initialized.';
     }
   } catch (mailErr) {
+    mailError = mailErr.message;
     console.warn('[NODEMAILER] Email dispatch notice:', mailErr.message);
   }
 
   console.log(`\n============================================================`);
-  console.log(`[PENNY NOTIFICATION ENGINE] Dispatched Order Confirmation Receipt`);
+  console.log(`[PENNY NOTIFICATION ENGINE] Order Confirmation Receipt (${mailSent ? 'SENT' : 'FAILED'})`);
   console.log(`To: ${order.customer} <${order.email}>`);
   console.log(`Subject: Official Receipt & Confirmation for Order ${order.id} - PENNY`);
   console.log(`Payment Status: VERIFIED & CONFIRMED (Bank Transfer)`);
   console.log(`Total Amount: ₦${formatMoney(order.total || 0)}`);
+  if (mailError) console.log(`Error: ${mailError}`);
   if (previewUrl) {
     console.log(`Live Preview URL: ${previewUrl}`);
   }
@@ -224,8 +235,9 @@ export const sendOrderConfirmationEmail = async (order) => {
   console.log(`============================================================\n`);
 
   return {
-    success: true,
-    messageId: info?.messageId || `msg_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+    success: mailSent,
+    error: mailError,
+    messageId: info?.messageId || null,
     recipient: order.email,
     sentAt: new Date().toISOString(),
     previewUrl,
@@ -463,9 +475,12 @@ export const sendCustomerBankInstructionsEmail = async (order, bankConfig) => {
         html,
       });
       console.log(`[CUSTOMER NOTIFICATION] Dispatched bank transfer instructions for #${order.id} to <${order.email}>`);
+      return { success: true };
     }
+    return { success: false, error: 'No email transporter available.' };
   } catch (err) {
     console.warn('[CUSTOMER NOTIFICATION] Failed to dispatch bank instructions email:', err.message);
+    return { success: false, error: err.message };
   }
 };
 
@@ -740,11 +755,11 @@ export const sendOrderStatusUpdateEmail = async (order, newStatus, customNotes =
         recipient: order.email,
       };
     }
+    return { success: false, error: 'Email transporter unavailable.' };
   } catch (err) {
     console.warn(`[CUSTOMER STATUS NOTIFICATION] Failed to send ${newStatus} email for #${order.id}:`, err.message);
     return { success: false, error: err.message };
   }
-  return { success: false };
 };
 
 
