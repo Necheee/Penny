@@ -16,7 +16,7 @@ const STROKE_3_PATH =
 const FALLBACK_HERO_IMAGE = '/images/products/linen-set-1.jpg';
 const HARD_SAFETY_TIMEOUT_MS = 5000;
 const REDUCED_MOTION_TIMEOUT_MS = 3500;
-const SAGE_OVERLAY_COLOR = '#A9B4A0';
+const BEIGE_OVERLAY_COLOR = '#EBE5D9';
 
 export default function SignatureIntro({ onComplete }) {
   const { products, featuredProducts, isCatalogueLoaded } = useProducts();
@@ -136,9 +136,15 @@ export default function SignatureIntro({ onComplete }) {
     if (typeof document !== 'undefined') {
       document.body.style.overflow = '';
     }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
     gsap
       .timeline({
         onComplete: () => {
+          if (typeof window !== 'undefined') {
+            window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+          }
           onCompleteRef.current?.();
         },
       })
@@ -316,7 +322,7 @@ export default function SignatureIntro({ onComplete }) {
       aria-label="PENNY"
       className="fixed inset-0 z-[9999] flex items-center justify-center select-none overflow-hidden px-6"
       style={{
-        background: `radial-gradient(circle at 50% 48%, #BEC7B4 0%, ${SAGE_OVERLAY_COLOR} 58%, #929D8D 100%)`,
+        background: `radial-gradient(circle at 50% 48%, #F5F0E7 0%, ${BEIGE_OVERLAY_COLOR} 58%, #CEC4B4 100%)`,
       }}
     >
       <div
