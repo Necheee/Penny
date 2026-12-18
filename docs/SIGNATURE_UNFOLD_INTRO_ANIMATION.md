@@ -10,7 +10,7 @@
 ## 1. Creative Direction
 
 The PENNY Signature Unfold intro is an understated luxury brand opening built around contemporary menswear minimalism:
-- **Background:** Warm ivory/cream (`#F5F0E7`) matching the editorial storefront palette.
+- **Background:** Muted sage editorial field (`#A9B4A0`), with a restrained radial light gradient from `#BEC7B4` to `#929D8D` to avoid a flat, empty canvas.
 - **Logo Identity:** Preserves the original black PENNY logo (`#222222` charcoal ink) without substituting a redesigned mark, adding decorative illustrations, taglines, slogans, or "WARDROBE" subtext.
 - **Focal Discipline:** Clean empty canvas with only the brand mark centered; zero bouncing, spinning, particles, neon glow, excessive blur, or 3D transforms.
 
@@ -36,11 +36,11 @@ Target normal total duration: **~2.7 seconds** (`2.5s – 3.0s` target window).
 
 | Stage | Timeline Window | Duration | Motion & Easing |
 | :--- | :---: | :---: | :--- |
-| **Initial Appearance** | `0.00s → 0.20s` | `0.2s` | Calm warm cream `#F5F0E7` canvas settles before drawing begins. |
+| **Initial Appearance** | `0.00s → 0.20s` | `0.2s` | Calm muted sage canvas settles before drawing begins. |
 | **Phase 1 — Logo Drawing** | `0.20s → 1.10s` | `0.9s` | Three isolated symbol paths draw progressively (`power2.inOut`) with smooth calligraphic overlap (`0.00s`, `0.34s`, `0.48s` inside the phase) while centered in the viewport. |
 | **Phase 2 — PENNY Emerges & Slides** | `1.10s → 1.90s` | `0.8s` | `PENNY` emerges directly underneath the symbol (`0.26s`, preserving the original stacked ratio) and physically slides horizontally (`0.54s`, `power3.inOut`) from underneath to the **right** of the symbol while the lockup smoothly centers itself. |
 | **Phase 3 — Horizontal Hold** | `1.90s → 2.20s` | `0.3s` | Completed `[ ORIGINAL SYMBOL ]   PENNY` horizontal lockup holds still in the center of the screen. |
-| **Phase 4 — Homepage Reveal** | `2.20s → 2.70s` | `0.5s` | Cream overlay gently fades away (`opacity: 1 → 0`, `power2.out`) revealing the live homepage and hero photograph loaded concurrently behind it. |
+| **Phase 4 — Homepage Reveal** | `2.20s → 3.00s` | `0.8s` | Sage overlay and final lockup gently fade away (`power2.out`) while revealing the live homepage and hero photograph behind it. |
 
 ---
 

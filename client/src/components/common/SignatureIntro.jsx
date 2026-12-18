@@ -16,6 +16,7 @@ const STROKE_3_PATH =
 const FALLBACK_HERO_IMAGE = '/images/products/linen-set-1.jpg';
 const HARD_SAFETY_TIMEOUT_MS = 5000;
 const REDUCED_MOTION_TIMEOUT_MS = 3500;
+const SAGE_OVERLAY_COLOR = '#A9B4A0';
 
 export default function SignatureIntro({ onComplete }) {
   const { products, featuredProducts, isCatalogueLoaded } = useProducts();
@@ -135,14 +136,31 @@ export default function SignatureIntro({ onComplete }) {
     if (typeof document !== 'undefined') {
       document.body.style.overflow = '';
     }
-    gsap.to(overlayRef.current, {
-      opacity: 0,
-      duration: prefersReducedMotion ? 0.3 : 0.5,
-      ease: 'power2.out',
-      onComplete: () => {
-        onCompleteRef.current?.();
-      },
-    });
+    gsap
+      .timeline({
+        onComplete: () => {
+          onCompleteRef.current?.();
+        },
+      })
+      .to(
+        compositionRef.current,
+        {
+          opacity: 0,
+          scale: prefersReducedMotion ? 1 : 1.025,
+          duration: prefersReducedMotion ? 0.15 : 0.55,
+          ease: 'power2.out',
+        },
+        0
+      )
+      .to(
+        overlayRef.current,
+        {
+          opacity: 0,
+          duration: prefersReducedMotion ? 0.3 : 0.8,
+          ease: 'power2.out',
+        },
+        prefersReducedMotion ? 0.05 : 0.1
+      );
   }, [prefersReducedMotion]);
 
   // Run GSAP choreography timeline on initial mount
@@ -296,7 +314,10 @@ export default function SignatureIntro({ onComplete }) {
       ref={overlayRef}
       role="presentation"
       aria-label="PENNY"
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#F5F0E7] select-none overflow-hidden px-6"
+      className="fixed inset-0 z-[9999] flex items-center justify-center select-none overflow-hidden px-6"
+      style={{
+        background: `radial-gradient(circle at 50% 48%, #BEC7B4 0%, ${SAGE_OVERLAY_COLOR} 58%, #929D8D 100%)`,
+      }}
     >
       <div
         ref={compositionRef}
