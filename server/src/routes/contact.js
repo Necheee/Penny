@@ -1,12 +1,27 @@
 import express from 'express';
-import nodemailer from 'nodemailer';
 import { readJsonFile, writeJsonFile } from '../utils/persistentStorage.js';
 import { getPool } from '../utils/cloudDb.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { verifyToken } from '../utils/token.js';
-import { getTransporter, getFromAddress } from '../utils/receiptEmail.js';
+import { sendEmailMessage, getActiveEmailProvider } from '../utils/receiptEmail.js';
 
 const router = express.Router();
+
+/**
+ * GET /api/contact/email-status
+ * Safe admin diagnostic endpoint reporting which email transport is configured (no secrets exposed)
+ */
+router.get('/email-status', requireAuth, requireAdmin, (req, res) => {
+  const provider = getActiveEmailProvider();
+  const adminRecipient = process.env.ADMIN_NOTIFICATION_EMAIL || process.env.GMAIL_USER || process.env.ADMIN_EMAIL || 'owner@penny.com';
+  return res.status(200).json({
+    success: true,
+    provider,
+    isHttpsApi: provider === 'brevo-api' || provider === 'resend-api',
+    adminRecipient,
+    clientUrlConfigured: Boolean((process.env.CLIENT_URL || '').trim()),
+  });
+});
 
 const defaultInquiries = [
   {
@@ -169,51 +184,35 @@ router.post('/messages/:id/reply', requireAuth, requireAdmin, async (req, res) =
       console.warn('Cloud DB update on reply warning:', e.message);
     }
 
-    let emailSent = false;
-    let emailError = null;
-
-    // Dispatch email to customer and capture delivery outcome
-    try {
-      const mailer = await getTransporter();
-      if (mailer) {
-        const fromHeader = getFromAddress('PENNY');
-        const info = await mailer.sendMail({
-          from: fromHeader,
-          to: item.email,
-          replyTo: process.env.SMTP_FROM || fromHeader,
-          subject: `Response to your PENNY inquiry ${item.orderNumber ? `[Order #${item.orderNumber}]` : ''}`,
-          html: `
-            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 28px; color: #232220; background: #ffffff; border: 1px solid #e8e7e4;">
-              <div style="text-align: center; border-bottom: 2px solid #232220; padding-bottom: 20px; margin-bottom: 24px;">
-                <img src="${process.env.CLIENT_URL || 'https://penny-kbrh.onrender.com'}/logo.png" alt="PENNY" style="height: 38px; width: auto; object-fit: contain; margin-bottom: 8px;" />
-                <h1 style="letter-spacing: 0.3em; font-size: 22px; font-weight: 300; margin: 0; text-transform: uppercase;">PENNY</h1>
-                <p style="font-size: 11px; letter-spacing: 0.15em; color: #767471; margin-top: 4px; text-transform: uppercase;">Customer Support Response • Lagos, Nigeria</p>
-              </div>
-              <p style="font-size: 14px; margin-bottom: 16px;">Dear <strong>${item.name}</strong>,</p>
-              <p style="font-size: 13px; color: #555; line-height: 1.6;">Thank you for contacting PENNY. In response to your inquiry${item.orderNumber ? ` regarding Order <strong>#${item.orderNumber}</strong>` : ''}:</p>
-              <div style="background: #f7f6f4; border-left: 3px solid #232220; padding: 16px; margin: 18px 0; font-size: 13px; line-height: 1.6; white-space: pre-wrap; color: #232220;">
+    const replyEmailResult = await sendEmailMessage({
+      to: item.email,
+      subject: `Response to your PENNY inquiry ${item.orderNumber ? `[Order #${item.orderNumber}]` : ''}`,
+      fromLabel: 'PENNY',
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px 28px; color: #232220; background: #ffffff; border: 1px solid #e8e7e4;">
+          <div style="text-align: center; border-bottom: 2px solid #232220; padding-bottom: 20px; margin-bottom: 24px;">
+            <img src="${process.env.CLIENT_URL || 'https://penny-kbrh.onrender.com'}/logo.png" alt="PENNY" style="height: 38px; width: auto; object-fit: contain; margin-bottom: 8px;" />
+            <h1 style="letter-spacing: 0.3em; font-size: 22px; font-weight: 300; margin: 0; text-transform: uppercase;">PENNY</h1>
+            <p style="font-size: 11px; letter-spacing: 0.15em; color: #767471; margin-top: 4px; text-transform: uppercase;">Customer Support Response • Lagos, Nigeria</p>
+          </div>
+          <p style="font-size: 14px; margin-bottom: 16px;">Dear <strong>${item.name}</strong>,</p>
+          <p style="font-size: 13px; color: #555; line-height: 1.6;">Thank you for contacting PENNY. In response to your inquiry${item.orderNumber ? ` regarding Order <strong>#${item.orderNumber}</strong>` : ''}:</p>
+          <div style="background: #f7f6f4; border-left: 3px solid #232220; padding: 16px; margin: 18px 0; font-size: 13px; line-height: 1.6; white-space: pre-wrap; color: #232220;">
 ${replyText.trim()}
-              </div>
-              <div style="background-color: #faf9f7; border: 1px solid #e8e7e4; padding: 12px 14px; border-radius: 2px; font-size: 11px; color: #767471;">
-                <strong style="text-transform: uppercase; letter-spacing: 0.1em; color: #232220; display: block; margin-bottom: 4px;">Original Inquiry:</strong>
-                <span style="font-style: italic;">"${item.message}"</span>
-              </div>
-            </div>
-          `
-        });
-        emailSent = true;
-        const previewUrl = nodemailer.getTestMessageUrl(info);
-        if (previewUrl) {
-          item.previewUrl = previewUrl;
-          writeJsonFile('inquiries.json', inquiriesStore);
-          console.log(`[REPLY EMAIL SENT] Live preview URL: ${previewUrl}`);
-        }
-      } else {
-        emailError = 'Email service transporter could not be initialized.';
-      }
-    } catch (emailErr) {
-      emailError = emailErr.message;
-      console.warn('[REPLY EMAIL] Email dispatch failed:', emailErr.message);
+          </div>
+          <div style="background-color: #faf9f7; border: 1px solid #e8e7e4; padding: 12px 14px; border-radius: 2px; font-size: 11px; color: #767471;">
+            <strong style="text-transform: uppercase; letter-spacing: 0.1em; color: #232220; display: block; margin-bottom: 4px;">Original Inquiry:</strong>
+            <span style="font-style: italic;">"${item.message}"</span>
+          </div>
+        </div>
+      `,
+    });
+
+    const emailSent = replyEmailResult.success;
+    const emailError = replyEmailResult.error || null;
+    if (replyEmailResult.previewUrl) {
+      item.previewUrl = replyEmailResult.previewUrl;
+      writeJsonFile('inquiries.json', inquiriesStore);
     }
 
     return res.status(200).json({
@@ -467,44 +466,28 @@ router.post('/', async (req, res) => {
       </html>
     `;
 
-    // Send 200 response immediately so the customer's browser gets instantaneous confirmation
-    res.status(200).json({
+    // Log inquiry receipt immediately so runtime logs always confirm contact submission
+    console.log(`[PENNY INQUIRY] #${newInquiry.id} received from ${cleanName} <${cleanEmail}> -> notifying ${adminEmail}`);
+
+    // Dispatch notification email before responding (or fast within 8-10s timeout) and report outcome
+    const adminMailResult = await sendEmailMessage({
+      to: adminEmail,
+      replyTo: `"${cleanName}" <${cleanEmail}>`,
+      subject: finalType === 'custom_color'
+        ? `[Custom Color Request] ${finalSubject} - from ${cleanName}`
+        : `Inquiry from ${cleanName} ${cleanOrder ? `[Order #${cleanOrder}]` : ''} - PENNY`,
+      html: htmlContent,
+      fromLabel: 'PENNY Customer Care',
+    });
+
+    return res.status(200).json({
       success: true,
+      emailSent: adminMailResult.success,
+      emailError: adminMailResult.error || null,
       message: 'Your inquiry has been received. Our client care team will respond to your email within 24 hours.',
       inquiry: newInquiry,
       data: newInquiry,
     });
-
-    // Dispatch notification email in the background without blocking the customer's HTTP response
-    (async () => {
-      let previewUrl = null;
-      try {
-        const mailer = await getTransporter();
-        if (mailer) {
-          const fromHeader = getFromAddress('PENNY Customer Care');
-          const info = await mailer.sendMail({
-            from: fromHeader,
-            to: adminEmail,
-            replyTo: `"${cleanName}" <${cleanEmail}>`,
-            subject: finalType === 'custom_color'
-              ? `[Custom Color Request] ${finalSubject} - from ${cleanName}`
-              : `Inquiry from ${cleanName} ${cleanOrder ? `[Order #${cleanOrder}]` : ''} - PENNY`,
-            html: htmlContent,
-          });
-          previewUrl = nodemailer.getTestMessageUrl(info) || null;
-        }
-      } catch (mailErr) {
-        console.warn('[CONTACT EMAIL] Background notification note:', mailErr.message);
-      }
-
-      console.log(`\n============================================================`);
-      console.log(`[PENNY INQUIRY] Customer Contact Form Submitted (#${newInquiry.id})`);
-      console.log(`Sender: ${cleanName} <${cleanEmail}>`);
-      console.log(`Order Number: ${cleanOrder || 'None'}`);
-      console.log(`Sent To Admin: ${adminEmail}`);
-      if (previewUrl) console.log(`Ethereal Live Preview: ${previewUrl}`);
-      console.log(`============================================================\n`);
-    })();
   } catch (error) {
     console.error('Contact endpoint error:', error);
     return res.status(500).json({
@@ -614,39 +597,28 @@ router.post('/newsletter', async (req, res) => {
     }
 
     if (!alreadySubscribed) {
-      (async () => {
-        try {
-          const mailer = await getTransporter();
-          if (mailer) {
-            const fromHeader = getFromAddress('PENNY');
-            await mailer.sendMail({
-              from: fromHeader,
-              to: email,
-              replyTo: process.env.SMTP_FROM || fromHeader,
-              subject: 'Welcome to The PENNY Club',
-              html: `
-                <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 36px 28px; color: #232220; background: #ffffff; border: 1px solid #e8e7e4;">
-                  <div style="text-align: center; border-bottom: 1px solid #e8e7e4; padding-bottom: 20px; margin-bottom: 24px;">
-                    <h1 style="letter-spacing: 0.35em; font-size: 24px; font-weight: 300; margin: 0; text-transform: uppercase;">PENNY</h1>
-                    <p style="font-size: 11px; letter-spacing: 0.15em; color: #8e8d8a; margin-top: 6px; text-transform: uppercase;">Effortless Dressing by Design</p>
-                  </div>
-                  <h2 style="font-size: 18px; font-weight: 500; margin: 0 0 12px 0;">Welcome to The Club</h2>
-                  <p style="font-size: 13px; color: #555350; line-height: 1.7; margin: 0 0 20px 0;">
-                    Thank you for subscribing to PENNY. You will now receive early access to limited capsule releases, seasonal tailoring updates, and editorial insights directly in your inbox.
-                  </p>
-                  <div style="text-align: center; margin-top: 24px;">
-                    <a href="${process.env.CLIENT_URL || 'https://penny-kbrh.onrender.com'}/shop" style="display: inline-block; background-color: #232220; color: #ffffff !important; padding: 12px 26px; font-size: 11px; font-weight: bold; letter-spacing: 0.2em; text-transform: uppercase; text-decoration: none; border-radius: 2px;">
-                      Explore Collection
-                    </a>
-                  </div>
-                </div>
-              `,
-            });
-          }
-        } catch (mailErr) {
-          console.warn('[NEWSLETTER] Welcome email note:', mailErr.message);
-        }
-      })();
+      await sendEmailMessage({
+        to: email,
+        subject: 'Welcome to The PENNY Club',
+        fromLabel: 'PENNY',
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 36px 28px; color: #232220; background: #ffffff; border: 1px solid #e8e7e4;">
+            <div style="text-align: center; border-bottom: 1px solid #e8e7e4; padding-bottom: 20px; margin-bottom: 24px;">
+              <h1 style="letter-spacing: 0.35em; font-size: 24px; font-weight: 300; margin: 0; text-transform: uppercase;">PENNY</h1>
+              <p style="font-size: 11px; letter-spacing: 0.15em; color: #8e8d8a; margin-top: 6px; text-transform: uppercase;">Effortless Dressing by Design</p>
+            </div>
+            <h2 style="font-size: 18px; font-weight: 500; margin: 0 0 12px 0;">Welcome to The Club</h2>
+            <p style="font-size: 13px; color: #555350; line-height: 1.7; margin: 0 0 20px 0;">
+              Thank you for subscribing to PENNY. You will now receive early access to limited capsule releases, seasonal tailoring updates, and editorial insights directly in your inbox.
+            </p>
+            <div style="text-align: center; margin-top: 24px;">
+              <a href="${process.env.CLIENT_URL || 'https://penny-kbrh.onrender.com'}/shop" style="display: inline-block; background-color: #232220; color: #ffffff !important; padding: 12px 26px; font-size: 11px; font-weight: bold; letter-spacing: 0.2em; text-transform: uppercase; text-decoration: none; border-radius: 2px;">
+                Explore Collection
+              </a>
+            </div>
+          </div>
+        `,
+      }).catch(() => {});
     }
 
     return res.status(200).json({

@@ -2,60 +2,224 @@ import nodemailer from 'nodemailer';
 import { formatMoney, multiplyMoney } from './money.js';
 
 let transporter = null;
+let transporterSignature = '';
+
+const SMTP_TIMEOUTS = {
+  connectionTimeout: 8000,
+  greetingTimeout: 8000,
+  socketTimeout: 10000,
+};
+
+/**
+ * Resolves the active email delivery mode without leaking credentials.
+ * Priority: Brevo HTTPS API -> Resend HTTPS API -> Gmail SMTP -> Custom SMTP -> Ethereal.
+ */
+export function getActiveEmailProvider() {
+  if ((process.env.BREVO_API_KEY || '').trim()) return 'brevo-api';
+  if ((process.env.RESEND_API_KEY || '').trim()) return 'resend-api';
+  if ((process.env.GMAIL_USER || '').trim() && (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '').trim()) {
+    return 'gmail-smtp';
+  }
+  if ((process.env.SMTP_HOST || '').trim() && (process.env.SMTP_USER || '').trim() && (process.env.SMTP_PASS || '').trim()) {
+    return 'custom-smtp';
+  }
+  return 'ethereal';
+}
+
+export function parseFromIdentity(fromString) {
+  const raw = String(fromString || '').trim();
+  const angleMatch = raw.match(/^(?:"?([^"<]*)"?\s*)?<([^>]+)>$/);
+  if (angleMatch) {
+    return {
+      name: (angleMatch[1] || '').trim() || 'PENNY',
+      email: angleMatch[2].trim(),
+    };
+  }
+  if (raw.includes('@')) {
+    return { name: 'PENNY', email: raw.replace(/["']/g, '').trim() };
+  }
+  return { name: 'PENNY', email: 'concierge@pennycapsule.com' };
+}
 
 export async function getTransporter(forceRefresh = false) {
-  if (transporter && !forceRefresh) return transporter;
-
   const gmailUser = (process.env.GMAIL_USER || '').trim();
   const gmailPass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '').trim();
+  const smtpHost = (process.env.SMTP_HOST || '').trim();
+  const smtpUser = (process.env.SMTP_USER || '').trim();
+  const smtpPass = (process.env.SMTP_PASS || '').trim();
+  const port = Number(process.env.SMTP_PORT) || 587;
+  const sig = `${gmailUser}:${Boolean(gmailPass)}:${smtpHost}:${port}:${smtpUser}:${Boolean(smtpPass)}`;
 
-  // 1. Direct Gmail with App Password (preferred for direct personal delivery)
+  if (transporter && !forceRefresh && transporterSignature === sig) return transporter;
+
+  // 1. Direct Gmail with App Password (note: blocked on Render free tier SMTP ports)
   if (gmailUser && gmailPass) {
     transporter = nodemailer.createTransport({
       service: 'gmail',
+      ...SMTP_TIMEOUTS,
       auth: {
         user: gmailUser,
         pass: gmailPass,
       },
     });
+    transporterSignature = sig;
     return transporter;
   }
 
-  // 2. Production / Custom SMTP (Resend, SendGrid, Amazon SES, Mailgun, custom Gmail SMTP)
-  const smtpHost = (process.env.SMTP_HOST || '').trim();
-  const smtpUser = (process.env.SMTP_USER || '').trim();
-  const smtpPass = (process.env.SMTP_PASS || '').trim();
-
+  // 2. Production / Custom SMTP
   if (smtpHost && smtpUser && smtpPass) {
-    const port = Number(process.env.SMTP_PORT) || 587;
     transporter = nodemailer.createTransport({
       host: smtpHost,
       port,
       secure: port === 465,
+      ...SMTP_TIMEOUTS,
       auth: {
         user: smtpUser,
         pass: smtpPass,
       },
     });
+    transporterSignature = sig;
     return transporter;
   }
 
-  // 3. Fallback: Ethereal test account (instant live previewable inbox without credentials)
+  // 3. Fallback: Ethereal test account (dev preview inbox only)
   try {
     const testAccount = await nodemailer.createTestAccount();
     transporter = nodemailer.createTransport({
       host: 'smtp.ethereal.email',
       port: 587,
       secure: false,
+      ...SMTP_TIMEOUTS,
       auth: {
         user: testAccount.user,
         pass: testAccount.pass,
       },
     });
+    transporterSignature = 'ethereal';
     return transporter;
   } catch (err) {
     console.warn('[NODEMAILER] Could not initialize Ethereal test inbox:', err.message);
     return null;
+  }
+}
+
+/**
+ * Unified transactional email dispatcher.
+ * Automatically prefers HTTPS APIs (port 443, never blocked on Render free tier)
+ * before falling back to SMTP with explicit 8-10s timeouts and structured logging.
+ */
+export async function sendEmailMessage({ to, subject, html, replyTo, fromLabel = 'PENNY' }) {
+  if (!to || !String(to).trim()) {
+    return { success: false, error: 'Recipient email address is missing.', provider: getActiveEmailProvider() };
+  }
+
+  const recipient = String(to).trim();
+  const provider = getActiveEmailProvider();
+  const fromHeader = getFromAddress(fromLabel);
+  const replyToHeader = replyTo || process.env.SMTP_FROM || fromHeader;
+
+  console.log(`[EMAIL] Dispatching via "${provider}" -> To: ${recipient} | Subject: ${subject}`);
+
+  // 1. Brevo Transactional HTTPS API (Port 443 — works on Render free tier without custom domain)
+  const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+  if (brevoKey) {
+    try {
+      const sender = parseFromIdentity(fromHeader);
+      const reply = parseFromIdentity(replyToHeader);
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'accept': 'application/json',
+          'api-key': brevoKey,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: sender.name, email: sender.email },
+          to: [{ email: recipient }],
+          replyTo: { name: reply.name, email: reply.email },
+          subject,
+          htmlContent: html,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errMsg = data?.message || `Brevo API error (${res.status})`;
+        console.error(`[EMAIL] FAILED via brevo-api -> ${recipient}: ${errMsg}`);
+        return { success: false, error: errMsg, provider: 'brevo-api' };
+      }
+      console.log(`[EMAIL] SENT via brevo-api -> ${recipient} | MessageId: ${data?.messageId || 'ok'}`);
+      return { success: true, messageId: data?.messageId || `brevo_${Date.now()}`, provider: 'brevo-api', previewUrl: null };
+    } catch (err) {
+      console.error(`[EMAIL] FAILED via brevo-api -> ${recipient}: ${err.message}`);
+      return { success: false, error: err.message, provider: 'brevo-api' };
+    }
+  }
+
+  // 2. Resend Transactional HTTPS API (Port 443 — works on Render free tier)
+  const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  if (resendKey) {
+    try {
+      const resendFrom = (process.env.RESEND_FROM || '').trim() || fromHeader;
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: resendFrom,
+          to: [recipient],
+          reply_to: replyToHeader,
+          subject,
+          html,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errMsg = data?.message || `Resend API error (${res.status})`;
+        console.error(`[EMAIL] FAILED via resend-api -> ${recipient}: ${errMsg}`);
+        return { success: false, error: errMsg, provider: 'resend-api' };
+      }
+      console.log(`[EMAIL] SENT via resend-api -> ${recipient} | MessageId: ${data?.id || 'ok'}`);
+      return { success: true, messageId: data?.id || `resend_${Date.now()}`, provider: 'resend-api', previewUrl: null };
+    } catch (err) {
+      console.error(`[EMAIL] FAILED via resend-api -> ${recipient}: ${err.message}`);
+      return { success: false, error: err.message, provider: 'resend-api' };
+    }
+  }
+
+  // 3. SMTP Fallback (Gmail / Custom SMTP / Ethereal) with hard timeouts
+  try {
+    const mailer = await getTransporter();
+    if (!mailer) {
+      const msg = 'Email transporter could not be initialized.';
+      console.error(`[EMAIL] FAILED via ${provider} -> ${recipient}: ${msg}`);
+      return { success: false, error: msg, provider };
+    }
+
+    const info = await mailer.sendMail({
+      from: fromHeader,
+      to: recipient,
+      replyTo: replyToHeader,
+      subject,
+      html,
+    });
+    const previewUrl = nodemailer.getTestMessageUrl(info) || null;
+    console.log(`[EMAIL] SENT via ${provider} -> ${recipient} | MessageId: ${info?.messageId || 'sent'}${previewUrl ? ` | Preview: ${previewUrl}` : ''}`);
+    return {
+      success: true,
+      messageId: info?.messageId || `smtp_${Date.now()}`,
+      provider,
+      previewUrl,
+    };
+  } catch (err) {
+    const hint = provider.includes('smtp') && /timeout|ECONNREFUSED|ENETUNREACH/i.test(err.message)
+      ? `${err.message} (Cloud hosts like Render Free Tier block outbound SMTP ports 25/465/587; set BREVO_API_KEY or RESEND_API_KEY for HTTPS email delivery)`
+      : err.message;
+    console.error(`[EMAIL] FAILED via ${provider} -> ${recipient}: ${hint}`);
+    return { success: false, error: hint, provider };
   }
 }
 
@@ -193,54 +357,21 @@ export const sendOrderConfirmationEmail = async (order) => {
   }
 
   const receiptHtml = generateOrderReceiptHtml(order);
-  const fromHeader = getFromAddress('PENNY');
-
-  let previewUrl = null;
-  let info = null;
-  let mailSent = false;
-  let mailError = null;
-
-  try {
-    const mailer = await getTransporter();
-    if (mailer) {
-      info = await mailer.sendMail({
-        from: fromHeader,
-        to: order.email,
-        replyTo: process.env.SMTP_FROM || fromHeader,
-        subject: `Official Purchase Receipt & Order Confirmation #${order.id} - PENNY`,
-        html: receiptHtml,
-      });
-
-      mailSent = true;
-      previewUrl = nodemailer.getTestMessageUrl(info) || null;
-    } else {
-      mailError = 'Email transporter could not be initialized.';
-    }
-  } catch (mailErr) {
-    mailError = mailErr.message;
-    console.warn('[NODEMAILER] Email dispatch notice:', mailErr.message);
-  }
-
-  console.log(`\n============================================================`);
-  console.log(`[PENNY NOTIFICATION ENGINE] Order Confirmation Receipt (${mailSent ? 'SENT' : 'FAILED'})`);
-  console.log(`To: ${order.customer} <${order.email}>`);
-  console.log(`Subject: Official Receipt & Confirmation for Order ${order.id} - PENNY`);
-  console.log(`Payment Status: VERIFIED & CONFIRMED (Bank Transfer)`);
-  console.log(`Total Amount: ₦${formatMoney(order.total || 0)}`);
-  if (mailError) console.log(`Error: ${mailError}`);
-  if (previewUrl) {
-    console.log(`Live Preview URL: ${previewUrl}`);
-  }
-  console.log(`Timestamp: ${new Date().toISOString()}`);
-  console.log(`============================================================\n`);
+  const result = await sendEmailMessage({
+    to: order.email,
+    subject: `Official Purchase Receipt & Order Confirmation #${order.id} - PENNY`,
+    html: receiptHtml,
+    fromLabel: 'PENNY',
+  });
 
   return {
-    success: mailSent,
-    error: mailError,
-    messageId: info?.messageId || null,
+    success: result.success,
+    error: result.error || null,
+    provider: result.provider,
+    messageId: result.messageId || null,
     recipient: order.email,
     sentAt: new Date().toISOString(),
-    previewUrl,
+    previewUrl: result.previewUrl || null,
     receiptPreview: receiptHtml,
   };
 };
@@ -362,26 +493,20 @@ export const generateAdminOrderAlertHtml = (order) => {
 export const sendAdminNewOrderAlert = async (order) => {
   const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL || process.env.GMAIL_USER || process.env.ADMIN_EMAIL || 'admin@pennycapsule.com';
   const alertHtml = generateAdminOrderAlertHtml(order);
-  const fromHeader = getFromAddress('PENNY Store Alert');
+  const result = await sendEmailMessage({
+    to: adminEmail,
+    replyTo: order.email ? `"${order.customer}" <${order.email}>` : undefined,
+    subject: `🚨 New Order Alert #${order.id} - ₦${formatMoney(order.total || 0)} from ${order.customer}`,
+    html: alertHtml,
+    fromLabel: 'PENNY Store Alert',
+  });
 
-  try {
-    const mailer = await getTransporter();
-    if (mailer) {
-      const info = await mailer.sendMail({
-        from: fromHeader,
-        to: adminEmail,
-        replyTo: `"${order.customer}" <${order.email}>`,
-        subject: `🚨 New Order Alert #${order.id} - ₦${formatMoney(order.total || 0)} from ${order.customer}`,
-        html: alertHtml,
-      });
-
-      console.log(`[ADMIN NOTIFICATION] Dispatched new order alert #${order.id} to store owner <${adminEmail}>. MessageId: ${info?.messageId || 'sent'}`);
-      return { success: true, messageId: info?.messageId, recipient: adminEmail };
-    }
-  } catch (err) {
-    console.error('[ADMIN NOTIFICATION] Failed to dispatch admin order alert:', err.message);
-  }
-  return { success: false };
+  return {
+    success: result.success,
+    error: result.error || null,
+    messageId: result.messageId || null,
+    recipient: adminEmail,
+  };
 };
 
 /**
@@ -395,7 +520,6 @@ export const sendCustomerBankInstructionsEmail = async (order, bankConfig) => {
     instructions: 'Please transfer the exact order amount and use your Order Number as the payment reference.',
   };
 
-  const fromHeader = getFromAddress('PENNY Concierge');
   const itemsRows = (order.items || []).map(item => `
     <tr style="border-bottom: 1px solid #f0f0f0;">
       <td style="padding: 10px 0; font-size: 13px; color: #232220;">
@@ -464,24 +588,12 @@ export const sendCustomerBankInstructionsEmail = async (order, bankConfig) => {
     </html>
   `;
 
-  try {
-    const mailer = await getTransporter();
-    if (mailer) {
-      await mailer.sendMail({
-        from: fromHeader,
-        to: order.email,
-        replyTo: process.env.SMTP_FROM || fromHeader,
-        subject: `Order #${order.id} Placed - Bank Transfer Instructions - PENNY`,
-        html,
-      });
-      console.log(`[CUSTOMER NOTIFICATION] Dispatched bank transfer instructions for #${order.id} to <${order.email}>`);
-      return { success: true };
-    }
-    return { success: false, error: 'No email transporter available.' };
-  } catch (err) {
-    console.warn('[CUSTOMER NOTIFICATION] Failed to dispatch bank instructions email:', err.message);
-    return { success: false, error: err.message };
-  }
+  return sendEmailMessage({
+    to: order.email,
+    subject: `Order #${order.id} Placed - Bank Transfer Instructions - PENNY`,
+    html,
+    fromLabel: 'PENNY Concierge',
+  });
 };
 
 /**
@@ -711,8 +823,6 @@ export const sendOrderStatusUpdateEmail = async (order, newStatus, customNotes =
     return { success: false, reason: 'missing_email' };
   }
 
-  const fromHeader = getFromAddress('PENNY Orders');
-
   // Concise luxury subject line with status
   let subject = `Order #${order.id} Status: ${newStatus} - PENNY`;
   if (newStatus === 'Awaiting Payment') {
@@ -728,38 +838,23 @@ export const sendOrderStatusUpdateEmail = async (order, newStatus, customNotes =
   }
 
   const html = generateOrderStatusUpdateHtml(order, newStatus, customNotes);
+  const result = await sendEmailMessage({
+    to: order.email,
+    subject,
+    html,
+    fromLabel: 'PENNY Orders',
+  });
 
-  try {
-    const mailer = await getTransporter();
-    if (mailer) {
-      const info = await mailer.sendMail({
-        from: fromHeader,
-        to: order.email,
-        replyTo: process.env.SMTP_FROM || fromHeader,
-        subject,
-        html,
-      });
-
-      console.log(`\n============================================================`);
-      console.log(`[CUSTOMER STATUS NOTIFICATION] Dispatched ${newStatus} Email`);
-      console.log(`To: ${order.customer} <${order.email}>`);
-      console.log(`Subject: ${subject}`);
-      console.log(`Order ID: #${order.id}`);
-      console.log(`MessageId: ${info?.messageId || 'sent'}`);
-      console.log(`============================================================\n`);
-
-      return {
-        success: true,
-        messageId: info?.messageId || `msg_${Date.now()}`,
-        status: newStatus,
-        recipient: order.email,
-      };
-    }
-    return { success: false, error: 'Email transporter unavailable.' };
-  } catch (err) {
-    console.warn(`[CUSTOMER STATUS NOTIFICATION] Failed to send ${newStatus} email for #${order.id}:`, err.message);
-    return { success: false, error: err.message };
+  if (!result.success) {
+    return { success: false, error: result.error };
   }
+
+  return {
+    success: true,
+    messageId: result.messageId || `msg_${Date.now()}`,
+    status: newStatus,
+    recipient: order.email,
+  };
 };
 
 
