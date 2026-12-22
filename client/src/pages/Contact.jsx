@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Lock, Mail, CheckCircle2, UserCheck, ArrowRight, MessageSquare, ShieldCheck } from 'lucide-react';
+import { WHATSAPP_CONTACT, WhatsAppIcon } from '../utils/socialLinks';
 
 export default function Contact() {
   const { user } = useAuth();
@@ -267,6 +268,18 @@ export default function Contact() {
         <div>
           <h3 className="text-[11px] uppercase tracking-widest font-bold mb-2">Concierge Email</h3>
           <p className="text-[13px] text-brand-charcoal/70">care@pennymenswear.com</p>
+        </div>
+        <div>
+          <h3 className="text-[11px] uppercase tracking-widest font-bold mb-2">Contact on WhatsApp</h3>
+          <a
+            href={WHATSAPP_CONTACT.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 text-[13px] text-brand-charcoal/80 hover:text-black underline underline-offset-4 transition-colors"
+          >
+            <WhatsAppIcon className="w-4 h-4 text-emerald-700" />
+            <span>{WHATSAPP_CONTACT.displayNumber}</span>
+          </a>
         </div>
         <div>
           <h3 className="text-[11px] uppercase tracking-widest font-bold mb-2">Operating Hours</h3>
