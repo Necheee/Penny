@@ -5,18 +5,7 @@ import { useWishlist } from '../../context/WishlistContext';
 import { useCart } from '../../context/CartContext';
 import { Heart, ShoppingBag, Check } from 'lucide-react';
 import { formatMoney } from '../../utils/money';
-
-// Helper to map color names to simple hex values for the swatches
-const getColorHex = (colorName) => {
-  const map = {
-    'Black': '#1a1a1a', 'White': '#ffffff', 'Cream': '#f5f5dc',
-    'Olive': '#556b2f', 'Navy': '#000080', 'Charcoal': '#36454f',
-    'Taupe': '#483c32', 'Heather Grey': '#9ea2a2', 'Sand': '#c2b280',
-    'Rust': '#b7410e', 'Washed Blue': '#7895b6', 'Chocolate': '#3b2f2f',
-    'Sage': '#9dc183', 'Off-White': '#f8f8f2'
-  };
-  return map[colorName] || '#cccccc'; // fallback gray
-};
+import { getColorSwatchStyle } from '../../utils/colors';
 
 export default function ProductCard({ product }) {
   const { openModal } = useModal();
@@ -103,7 +92,7 @@ export default function ProductCard({ product }) {
                 key={idx} 
                 title={color}
                 className="w-3 h-3 rounded-full shadow-xs border border-black/10 shrink-0" 
-                style={{ backgroundColor: getColorHex(color) }} 
+                style={getColorSwatchStyle(color)} 
               />
             ))}
             {product.colors.length > 4 && (
