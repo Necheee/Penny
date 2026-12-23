@@ -1,12 +1,11 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import nodemailer from 'nodemailer';
 import { generateToken } from '../utils/token.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getPool } from '../utils/cloudDb.js';
 import { readJsonFile, writeJsonFile } from '../utils/persistentStorage.js';
-import { getTransporter, getFromAddress } from '../utils/receiptEmail.js';
+import { sendEmailMessage, getActiveEmailProvider } from '../utils/receiptEmail.js';
 
 const router = express.Router();
 
@@ -1072,51 +1071,29 @@ router.post('/forgot-password', async (req, res) => {
       writeJsonFile('users.json', localUsers);
     }
 
-    // 4. Send Email via Nodemailer
+    // 4. Send Email via unified dispatcher (HTTPS API or SMTP)
     const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
     const resetLink = `${clientUrl}/reset-password?token=${token}&email=${encodeURIComponent(cleanEmail)}`;
-    let previewUrl = null;
-    let dispatchSuccess = false;
-    let dispatchError = null;
+    const userName = `${existingUser.first_name || ''} ${existingUser.last_name || ''}`.trim();
 
-    try {
-      const mailer = await getTransporter();
-      if (mailer) {
-        const userName = `${existingUser.first_name || ''} ${existingUser.last_name || ''}`.trim();
-        const fromHeader = getFromAddress('PENNY');
-        const mailOptions = {
-          from: fromHeader,
-          to: cleanEmail,
-          replyTo: process.env.SMTP_FROM || fromHeader,
-          subject: `Reset Your PENNY Password [Code: ${code}]`,
-          html: generatePasswordResetHtml({ cleanEmail, userName, code, resetLink }),
-        };
+    const mailResult = await sendEmailMessage({
+      to: cleanEmail,
+      subject: `Reset Your PENNY Password [Code: ${code}]`,
+      html: generatePasswordResetHtml({ cleanEmail, userName, code, resetLink }),
+      fromLabel: 'PENNY',
+    });
 
-        const info = await mailer.sendMail(mailOptions);
-        dispatchSuccess = true;
-        console.log(`[AUTH] Password reset email dispatched successfully to ${cleanEmail}. MessageId: ${info?.messageId || 'sent'}`);
-        if (info && info.messageId && (mailer.options?.host?.includes('ethereal') || (mailer.transporter?.name === 'SMTP' && mailer.options?.host?.includes('ethereal')))) {
-          previewUrl = nodemailer.getTestMessageUrl(info) || null;
-          console.log(`[AUTH] Ethereal Dev Preview URL: ${previewUrl}`);
-        }
-      } else {
-        console.warn('[AUTH] No email transporter could be initialized.');
-      }
-    } catch (mailErr) {
-      dispatchError = mailErr.message;
-      console.error('[AUTH] Nodemailer dispatch error:', mailErr.message);
-    }
+    const activeProvider = getActiveEmailProvider();
+    const hasLiveEmail = activeProvider !== 'ethereal';
 
-    const hasLiveSmtp = Boolean((process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) || (process.env.SMTP_USER && process.env.SMTP_PASS));
-
-    console.log(`[AUTH] Password reset code generated for ${cleanEmail}: ${code} (Live SMTP active: ${hasLiveSmtp})`);
+    console.log(`[AUTH] Password reset code generated for ${cleanEmail} (Provider: ${activeProvider}, Sent: ${mailResult.success})`);
 
     return res.status(200).json({
       success: true,
-      message: hasLiveSmtp && dispatchSuccess
+      message: hasLiveEmail && mailResult.success
         ? `A 6-digit verification code has been dispatched directly to ${cleanEmail}. Please check your inbox and spam folder.`
         : `Password reset instructions initiated for ${cleanEmail}.`,
-      liveEmailSent: hasLiveSmtp && dispatchSuccess,
+      liveEmailSent: hasLiveEmail && mailResult.success,
     });
   } catch (err) {
     console.error('[AUTH] Forgot password error:', err);

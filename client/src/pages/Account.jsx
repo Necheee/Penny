@@ -25,7 +25,8 @@ import {
   Truck, 
   Mail, 
   Palette, 
-  MessageSquare 
+  MessageSquare,
+  X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { printOrderReceipt } from '../utils/printReceipt';
@@ -35,7 +36,7 @@ import { useDialog } from '../context/DialogContext';
 
 export default function Account() {
   const { user, logout, updateProfile, updateAddresses, deleteAccount, refreshProfile, changePassword } = useAuth();
-  const { markAllAsSeen, refreshNotifications, hasUnreadNotifications } = useNotifications();
+  const { markAllAsSeen, markSpecificAsSeen, refreshNotifications, hasUnreadNotifications, sessionExpired } = useNotifications();
   const { confirm, alert: showAlertDialog } = useDialog();
   const navigate = useNavigate();
   const location = useLocation();
@@ -287,10 +288,11 @@ export default function Account() {
     }
   });
 
-  // When viewing messages, mark all replied inquiries as seen
+  // When viewing messages or notifications, keep replied inquiry seen state synchronized
   useEffect(() => {
-    if (activeTab === 'messages' && userInquiries.length > 0) {
-      const repliedIds = userInquiries.filter(i => i.status === 'replied').map(i => i.id);
+    if ((activeTab === 'messages' || activeTab === 'notifications') && userInquiries.length > 0) {
+      const replied = userInquiries.filter(i => i.reply || i.status === 'replied');
+      const repliedIds = replied.map(i => i.id);
       if (repliedIds.length > 0) {
         setSeenInquiryIds(prev => {
           const updated = Array.from(new Set([...prev, ...repliedIds]));
@@ -299,9 +301,23 @@ export default function Account() {
           } catch {}
           return updated;
         });
+        if (activeTab === 'messages') {
+          markSpecificAsSeen?.(replied.map(i => `inquiry_${i.id}_${i.repliedAt || i.reply}`));
+        }
       }
     }
-  }, [activeTab, userInquiries]);
+  }, [activeTab, userInquiries, markSpecificAsSeen]);
+
+  useEffect(() => {
+    const syncSeenInquiries = () => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem('penny_seen_inquiries') || '[]');
+        if (Array.isArray(parsed)) setSeenInquiryIds(parsed);
+      } catch {}
+    };
+    window.addEventListener('penny_inquiries_seen', syncSeenInquiries);
+    return () => window.removeEventListener('penny_inquiries_seen', syncSeenInquiries);
+  }, []);
 
   const [dismissedNotifications, setDismissedNotifications] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -611,6 +627,9 @@ export default function Account() {
                           <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold ${isActive ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-900'}`}>
                             {item.count}
                           </span>
+                        )}
+                        {item.id === 'notifications' && hasUnreadNotifications && (
+                          <span className="w-2 h-2 bg-red-600 rounded-full animate-pulse" />
                         )}
                       </div>
                       <p className={`text-[11px] mt-0.5 font-serif ${isActive ? 'text-white/70' : 'text-brand-charcoal/50'}`}>
@@ -987,6 +1006,22 @@ export default function Account() {
                     Refresh Status
                   </button>
                 </div>
+
+                {sessionExpired && (
+                  <div className="p-4 bg-amber-50 border border-amber-200 rounded-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="text-amber-950 font-serif">
+                      <strong className="font-sans uppercase tracking-wider text-[10px] block mb-0.5">Session Expired</strong>
+                      Please sign out and sign back in to restore live email responses and real-time order notifications.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="self-start sm:self-auto px-4 py-2 bg-brand-charcoal text-white text-[10px] font-bold uppercase tracking-wider rounded-xs hover:bg-black cursor-pointer shrink-0"
+                    >
+                      Sign In Again
+                    </button>
+                  </div>
+                )}
 
                 {isLoadingOrders ? (
                   <div className="py-16 text-center">
@@ -1375,6 +1410,22 @@ export default function Account() {
                   </button>
                 </div>
 
+                {sessionExpired && (
+                  <div className="p-4 bg-amber-50 border border-amber-200 rounded-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="text-amber-950 font-serif">
+                      <strong className="font-sans uppercase tracking-wider text-[10px] block mb-0.5">Session Expired</strong>
+                      Please sign out and sign back in to restore live email responses and real-time order notifications.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="self-start sm:self-auto px-4 py-2 bg-brand-charcoal text-white text-[10px] font-bold uppercase tracking-wider rounded-xs hover:bg-black cursor-pointer shrink-0"
+                    >
+                      Sign In Again
+                    </button>
+                  </div>
+                )}
+
                 {isLoadingOrders ? (
                   <div className="py-16 text-center">
                     <RefreshCw className="w-6 h-6 animate-spin text-brand-charcoal/40 mx-auto mb-3" />
@@ -1388,6 +1439,7 @@ export default function Account() {
                       const isBankTransfer = ord.paymentMethod === 'bank_transfer';
                       const isPaymentConfirmed = ord.paymentConfirmed || !isBankTransfer;
                       const status = ord.status || (isPaymentConfirmed ? 'Processing' : 'Awaiting Payment');
+                      const isCancelled = status === 'Cancelled';
                       
                       // Calculate active stage index: 0=Placed, 1=Paid, 2=Processing, 3=Shipped, 4=Delivered
                       let activeStageIndex = 0;
@@ -1443,7 +1495,9 @@ export default function Account() {
                                 <Trash2 className="w-3.5 h-3.5" /> Delete
                               </button>
                               <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-xs inline-flex items-center gap-1.5 border ${
-                                status === 'Delivered' 
+                                isCancelled
+                                  ? 'bg-red-50 text-red-900 border-red-300'
+                                  : status === 'Delivered' 
                                   ? 'bg-emerald-50 text-emerald-900 border-emerald-300' 
                                   : status === 'Shipped' 
                                   ? 'bg-blue-50 text-blue-900 border-blue-300'
@@ -1451,6 +1505,7 @@ export default function Account() {
                                   ? 'bg-neutral-900 text-white border-neutral-900'
                                   : 'bg-amber-50 text-amber-900 border-amber-300'
                               }`}>
+                                {isCancelled && <X className="w-3 h-3 text-red-600" />}
                                 {status === 'Delivered' && <Check className="w-3 h-3 text-emerald-600" />}
                                 {status === 'Shipped' && <Truck className="w-3 h-3 text-blue-600" />}
                                 {status === 'Processing' && <Package className="w-3 h-3 text-white" />}
@@ -1460,7 +1515,8 @@ export default function Account() {
                             </div>
                           </div>
 
-                          {/* 5-Stage Interactive Progress Bar */}
+                          {/* 5-Stage Interactive Progress Bar (hidden when cancelled) */}
+                          {!isCancelled && (
                           <div className="p-6 border-b border-brand-charcoal/10">
                             <div className="relative">
                               {/* Horizontal track line for desktop */}
@@ -1496,9 +1552,19 @@ export default function Account() {
                               </div>
                             </div>
                           </div>
+                          )}
 
                           {/* Live Alert Status Message */}
                           <div className="p-5 space-y-3">
+                            {isCancelled && (
+                              <div className="p-3.5 bg-red-50 border border-red-200 text-red-900 text-xs rounded-xs font-serif">
+                                <strong className="font-sans font-bold uppercase tracking-wider block text-[10px] text-red-950 mb-0.5">
+                                  Order Cancelled
+                                </strong>
+                                Your order <strong>#{ord.id}</strong> has been cancelled and reserved items have been returned to store inventory. If you need help with an exchange or refund, please contact PENNY support.
+                              </div>
+                            )}
+
                             {status === 'Delivered' && (
                               <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs rounded-xs font-serif">
                                 <strong className="font-sans font-bold uppercase tracking-wider block text-[10px] text-emerald-950 mb-0.5">

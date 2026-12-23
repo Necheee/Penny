@@ -11,6 +11,10 @@ const router = express.Router();
 const hasDatabase = () => Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith('postgres'));
 
 function normalizePrice(value) {
+  return minorUnitsToDecimal(toMinorUnits(value));
+}
+
+function validatePositivePrice(value) {
   const minor = toMinorUnits(value);
   if (minor <= 0n) {
     throw new Error('Product price must be greater than zero.');
@@ -188,7 +192,7 @@ async function loadProductRelations(pool, productRows) {
 export function formatProductRow(row, relations = {}) {
   if (!row) return null;
   const hasRelationalImages = Array.isArray(relations.images);
-  const hasRelationalVariants = Array.isArray(relations.variants) && relations.variants.length > 0;
+  const hasRelationalVariants = Array.isArray(relations.variants);
   let images = row.images;
   if (typeof images === 'string') {
     try { images = JSON.parse(images); } catch { images = { primary: '', gallery: [] }; }
@@ -443,7 +447,7 @@ router.post('/', requireAuth, requireAdmin, async (req, res) => {
     }
 
     try {
-      normalizePrice(price);
+      validatePositivePrice(price);
     } catch {
       return res.status(400).json({
         success: false,
@@ -660,7 +664,7 @@ router.put('/:id', requireAuth, requireAdmin, async (req, res) => {
 
     if (body.price !== undefined) {
       try {
-        normalizePrice(body.price);
+        validatePositivePrice(body.price);
       } catch {
         return res.status(400).json({
           success: false,

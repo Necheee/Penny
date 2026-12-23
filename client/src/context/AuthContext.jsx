@@ -87,6 +87,8 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('penny_cart');
     localStorage.removeItem('penny_dismissed_notifications');
     localStorage.removeItem('penny_seen_notifications');
+    localStorage.removeItem('penny_seen_inquiries');
+    localStorage.removeItem('penny_my_inquiries');
     sessionStorage.removeItem('penny_account_tab');
   };
 
@@ -128,6 +130,8 @@ export function AuthProvider({ children }) {
       localStorage.removeItem('penny_cart');
       localStorage.removeItem('penny_dismissed_notifications');
       localStorage.removeItem('penny_seen_notifications');
+      localStorage.removeItem('penny_seen_inquiries');
+      localStorage.removeItem('penny_my_inquiries');
       sessionStorage.removeItem('penny_account_tab');
 
       setUser(newUser);

@@ -26,6 +26,41 @@ export default function Home() {
   // Carousel State
   const [currentSlide, setCurrentSlide] = useState(0);
 
+  // Newsletter State
+  const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [newsletterState, setNewsletterState] = useState({ status: 'idle', message: '' });
+
+  const handleNewsletterSubmit = async (e) => {
+    e.preventDefault();
+    const cleanEmail = newsletterEmail.trim().toLowerCase();
+    if (!cleanEmail || newsletterState.status === 'loading') return;
+
+    setNewsletterState({ status: 'loading', message: '' });
+    try {
+      const res = await fetch('/api/contact/newsletter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Could not complete your subscription.');
+      }
+      setNewsletterState({
+        status: 'success',
+        message: data.message || 'Welcome to The PENNY Club!',
+      });
+      if (!data.alreadySubscribed) {
+        setNewsletterEmail('');
+      }
+    } catch (err) {
+      setNewsletterState({
+        status: 'error',
+        message: err.message || 'Subscription failed. Please try again.',
+      });
+    }
+  };
+
   // Auto-play timer
   useEffect(() => {
     if (heroImages.length <= 1) return;
@@ -208,17 +243,28 @@ export default function Home() {
       >
         <h2 className="text-3xl md:text-4xl font-serif text-brand-charcoal mb-4">Join The Club</h2>
         <p className="text-brand-taupe mb-8 font-serif text-lg">Subscribe for early access to new releases and editorial insights on effortless dressing.</p>
-        <form className="flex flex-col sm:flex-row max-w-md mx-auto" onSubmit={(e) => e.preventDefault()}>
+        <form className="flex flex-col sm:flex-row max-w-md mx-auto" onSubmit={handleNewsletterSubmit}>
           <input 
             type="email" 
+            value={newsletterEmail}
+            onChange={(e) => setNewsletterEmail(e.target.value)}
             placeholder="Email address" 
             className="flex-grow border-b border-brand-charcoal bg-transparent py-3 px-4 focus:outline-none focus:border-brand-taupe transition-colors mb-4 sm:mb-0 placeholder-brand-taupe/60"
             required
           />
-          <button type="submit" className="bg-brand-charcoal text-brand-offwhite px-8 py-3 text-xs font-bold tracking-[0.15em] uppercase hover:bg-black transition-colors sm:ml-4 cursor-pointer">
-            Subscribe
+          <button
+            type="submit"
+            disabled={newsletterState.status === 'loading'}
+            className="bg-brand-charcoal text-brand-offwhite px-8 py-3 text-xs font-bold tracking-[0.15em] uppercase hover:bg-black transition-colors sm:ml-4 cursor-pointer disabled:opacity-60"
+          >
+            {newsletterState.status === 'loading' ? 'Joining...' : 'Subscribe'}
           </button>
         </form>
+        {newsletterState.message && (
+          <p className={`mt-4 text-xs font-serif ${newsletterState.status === 'error' ? 'text-red-600' : 'text-emerald-800'}`}>
+            {newsletterState.message}
+          </p>
+        )}
       </motion.section>
     </div>
   );

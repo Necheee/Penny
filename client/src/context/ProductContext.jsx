@@ -123,6 +123,7 @@ export function ProductProvider({ children }) {
     return [];
   });
   const [catalogueError, setCatalogueError] = useState(null);
+  const [isCatalogueLoaded, setIsCatalogueLoaded] = useState(false);
 
   const [sizes] = useState(initialSizes);
 
@@ -261,6 +262,10 @@ export function ProductProvider({ children }) {
           setCatalogueError(err instanceof Error ? err.message : 'Could not load the catalogue.');
         }
         console.error("Could not sync with live backend catalogue:", err);
+      } finally {
+        if (isMounted) {
+          setIsCatalogueLoaded(true);
+        }
       }
     }
     syncBackendCatalogue();
@@ -649,6 +654,7 @@ export function ProductProvider({ children }) {
         archivedProducts,
         categories,
         catalogueError,
+        isCatalogueLoaded,
         sizes,
         featuredProducts,
         announcements,

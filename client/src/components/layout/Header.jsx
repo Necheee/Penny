@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useProducts } from '../../context/ProductContext';
 import { useNotifications } from '../../context/NotificationContext';
+import { SOCIAL_LINKS, SocialIcon } from '../../utils/socialLinks';
 import SearchModal from '../shop/SearchModal';
 
 export default function Header() {
@@ -147,12 +148,12 @@ export default function Header() {
             )}
           </Link>
 
-          {/* Notification Bell Icon with Red Dot */}
+          {/* Notification Bell Icon with Red Dot (desktop only; inside hamburger drawer on mobile) */}
           <Link
             to={user ? "/account?tab=notifications" : "/account/login"}
             onClick={() => markAllAsSeen?.()}
             aria-label="Order Notifications & Tracking"
-            className="hover:text-brand-taupe transition-colors flex items-center relative p-1 cursor-pointer"
+            className="hidden md:flex hover:text-brand-taupe transition-colors items-center relative p-1 cursor-pointer"
             title={hasUnreadNotifications ? `${unreadCount} new order update${unreadCount === 1 ? '' : 's'}` : "Order Notifications & Tracking"}
           >
             <Bell className="w-5 h-5" />
@@ -161,7 +162,7 @@ export default function Header() {
             )}
           </Link>
           
-          <Link to="/wishlist" aria-label="View Wishlist" className="hover:text-brand-taupe transition-colors flex items-center relative">
+          <Link to="/wishlist" aria-label="View Wishlist" className="hidden md:flex hover:text-brand-taupe transition-colors items-center relative">
             <Heart className="w-5 h-5" />
             {wishlistCount > 0 && (
               <span className="absolute -top-1.5 -right-2 bg-brand-charcoal text-brand-offwhite text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold font-sans" aria-label={`${wishlistCount} items in wishlist`}>
@@ -204,22 +205,22 @@ export default function Header() {
                 <X className="w-6 h-6" />
               </button>
               
-              <div className="mt-6 mb-10">
+              <div className="mt-4 mb-8">
                 <img src="/logo.png" alt="PENNY" className="h-6 w-auto" />
               </div>
               
-              <nav className="flex flex-col space-y-6 text-xl font-medium text-brand-charcoal pb-12 font-sans tracking-wide">
-                <Link to="/" onClick={closeMenu}>Home</Link>
+              <nav className="flex flex-col space-y-4 text-base font-medium text-brand-charcoal pb-10 font-sans tracking-wide">
+                <Link to="/" onClick={closeMenu} className="hover:text-brand-taupe transition-colors">Home</Link>
                 
                 {/* Mobile Shop Accordion */}
                 <div className="flex flex-col">
                   <button 
-                    className="flex items-center justify-between w-full text-left" 
+                    className="flex items-center justify-between w-full text-left hover:text-brand-taupe transition-colors" 
                     onClick={() => setMobileShopOpen(!mobileShopOpen)}
                     aria-expanded={mobileShopOpen}
                   >
                     <span>Shop</span>
-                    <ChevronDown className={`w-5 h-5 transition-transform ${mobileShopOpen ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`w-4 h-4 transition-transform ${mobileShopOpen ? 'rotate-180' : ''}`} />
                   </button>
                   <AnimatePresence>
                     {mobileShopOpen && (
@@ -227,7 +228,7 @@ export default function Header() {
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: 'auto', opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        className="flex flex-col space-y-4 mt-4 ml-4 text-lg font-normal text-brand-charcoal/80 overflow-hidden"
+                        className="flex flex-col space-y-3 mt-3 ml-4 text-sm font-normal text-brand-charcoal/80 overflow-hidden"
                       >
                         <Link to="/shop" onClick={closeMenu}>All Products</Link>
                         {categories.filter(c => c.id !== 'sets' && c.slug !== 'two-piece-sets').map((cat) => (
@@ -244,17 +245,17 @@ export default function Header() {
                   </AnimatePresence>
                 </div>
 
-                <Link to="/about" onClick={closeMenu}>About</Link>
+                <Link to="/about" onClick={closeMenu} className="hover:text-brand-taupe transition-colors">About</Link>
                 
                 {/* Mobile Info Accordion */}
                 <div className="flex flex-col">
                   <button 
-                    className="flex items-center justify-between w-full text-left" 
+                    className="flex items-center justify-between w-full text-left hover:text-brand-taupe transition-colors" 
                     onClick={() => setMobileInfoOpen(!mobileInfoOpen)}
                     aria-expanded={mobileInfoOpen}
                   >
                     <span>Info</span>
-                    <ChevronDown className={`w-5 h-5 transition-transform ${mobileInfoOpen ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`w-4 h-4 transition-transform ${mobileInfoOpen ? 'rotate-180' : ''}`} />
                   </button>
                   <AnimatePresence>
                     {mobileInfoOpen && (
@@ -262,38 +263,38 @@ export default function Header() {
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: 'auto', opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        className="flex flex-col space-y-4 mt-4 ml-4 text-lg font-normal text-brand-charcoal/80 overflow-hidden"
+                        className="flex flex-col space-y-3 mt-3 ml-4 text-sm font-normal text-brand-charcoal/80 overflow-hidden"
                       >
                         <Link to="/contact" onClick={closeMenu}>Contact</Link>
                         <Link to="/shipping" onClick={closeMenu}>Shipping & Returns</Link>
                         <Link to="/care-guide" onClick={closeMenu}>Garment Care</Link>
-                        <Link to="/privacy" className="text-base mt-2" onClick={closeMenu}>Privacy Policy</Link>
-                        <Link to="/terms" className="text-base" onClick={closeMenu}>Terms & Conditions</Link>
+                        <Link to="/privacy" className="text-xs text-brand-charcoal/70 mt-1" onClick={closeMenu}>Privacy Policy</Link>
+                        <Link to="/terms" className="text-xs text-brand-charcoal/70" onClick={closeMenu}>Terms & Conditions</Link>
                       </motion.div>
                     )}
                   </AnimatePresence>
                 </div>
                 
-                <div className="h-px w-full bg-brand-border my-4" aria-hidden="true"></div>
+                <div className="h-px w-full bg-brand-border my-2" aria-hidden="true"></div>
                 <button 
                   type="button"
                   onClick={() => { closeMenu(); setIsSearchOpen(true); }} 
-                  className="flex items-center space-x-3 text-lg font-medium text-left"
+                  className="flex items-center space-x-2.5 text-sm font-medium text-left hover:text-brand-taupe transition-colors"
                 >
-                  <Search className="w-5 h-5 text-brand-charcoal" />
+                  <Search className="w-4 h-4 text-brand-charcoal" />
                   <span>Search</span>
                 </button>
-                <Link to={user ? "/account" : "/account/login"} className="text-lg uppercase tracking-wider text-sm font-medium flex items-center justify-between" onClick={closeMenu}>
+                <Link to={user ? "/account" : "/account/login"} className="uppercase tracking-wider text-xs font-medium flex items-center justify-between hover:text-brand-taupe transition-colors" onClick={closeMenu}>
                   <span>{user ? `Account (${user.firstName || 'Client'})` : "Login / Register"}</span>
                   {user && <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">Active</span>}
                 </Link>
                 <Link 
                   to={user ? "/account?tab=notifications" : "/account/login"} 
-                  className="text-lg uppercase tracking-wider text-sm font-medium flex items-center justify-between" 
+                  className="uppercase tracking-wider text-xs font-medium flex items-center justify-between hover:text-brand-taupe transition-colors" 
                   onClick={() => { closeMenu(); markAllAsSeen?.(); }}
                 >
                   <span className="flex items-center gap-2.5">
-                    <Bell className="w-5 h-5 text-brand-charcoal" />
+                    <Bell className="w-4 h-4 text-brand-charcoal" />
                     <span>Notifications</span>
                   </span>
                   {hasUnreadNotifications && (
@@ -303,7 +304,33 @@ export default function Header() {
                     </span>
                   )}
                 </Link>
-                <Link to="/wishlist" className="text-lg uppercase tracking-wider text-sm font-medium" onClick={closeMenu}>Wishlist {wishlistCount > 0 ? `(${wishlistCount})` : ''}</Link>
+                <Link to="/wishlist" className="uppercase tracking-wider text-xs font-medium flex items-center gap-2.5 hover:text-brand-taupe transition-colors" onClick={closeMenu}>
+                  <Heart className="w-4 h-4 text-brand-charcoal" />
+                  <span>Wishlist {wishlistCount > 0 ? `(${wishlistCount})` : ''}</span>
+                </Link>
+
+                {/* Mobile Social Links */}
+                <div className="pt-4 mt-2 border-t border-brand-border">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-brand-taupe mb-3">
+                    Follow Us
+                  </p>
+                  <div className="flex flex-col space-y-2.5">
+                    {SOCIAL_LINKS.map((social) => (
+                      <a
+                        key={social.id}
+                        href={social.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={closeMenu}
+                        className="flex items-center gap-2.5 text-sm font-normal text-brand-charcoal/85 hover:text-brand-taupe transition-colors"
+                      >
+                        <SocialIcon id={social.id} className="w-4 h-4 shrink-0" />
+                        <span>{social.name}</span>
+                        <span className="text-xs text-brand-taupe">{social.handle}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
               </nav>
             </motion.div>
           </div>

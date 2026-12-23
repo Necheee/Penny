@@ -196,6 +196,13 @@ export async function initCloudDatabase() {
       );
       ALTER TABLE contact_inquiries ADD COLUMN IF NOT EXISTS subject VARCHAR(255) DEFAULT 'General Inquiry';
       ALTER TABLE contact_inquiries ADD COLUMN IF NOT EXISTS type VARCHAR(50) DEFAULT 'inquiry';
+      ALTER TABLE contact_inquiries ADD COLUMN IF NOT EXISTS user_id VARCHAR(100);
+
+      CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+        id VARCHAR(100) PRIMARY KEY,
+        email VARCHAR(255) UNIQUE NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
     `);
 
     // Seed existing orders and bank config from local files if empty

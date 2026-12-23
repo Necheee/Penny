@@ -1,12 +1,7 @@
 import { Link } from 'react-router-dom';
-import { useProducts } from '../../context/ProductContext';
+import { SOCIAL_LINKS, WHATSAPP_CONTACT, SocialIcon, WhatsAppIcon } from '../../utils/socialLinks';
 
 export default function Footer() {
-  const { categories = [] } = useProducts();
-  const footerCategories = categories
-    .filter(c => c.id !== 'sets' && c.slug !== 'two-piece-sets')
-    .slice(0, 3);
-
   return (
     <footer className="bg-brand-charcoal text-brand-offwhite pt-16 pb-8 px-6 md:px-12 mt-auto border-t border-brand-charcoal">
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 lg:gap-8">
@@ -21,28 +16,25 @@ export default function Footer() {
           </p>
         </div>
 
-        {/* Dynamic Shop Links (Top 3 active store categories) */}
-        <div className="flex flex-col space-y-3 text-sm">
-          <h4 className="font-bold text-white mb-4 uppercase tracking-widest text-xs">Shop</h4>
-          <Link to="/shop" className="text-brand-border hover:text-white transition-colors">All Products</Link>
-          {footerCategories.map(cat => (
-            <Link 
-              key={cat.id || cat.slug} 
-              to={`/shop?category=${cat.slug || cat.id}`} 
-              className="text-brand-border hover:text-white transition-colors"
-            >
-              {cat.name}
-            </Link>
-          ))}
-        </div>
-
-        {/* Info Links */}
+        {/* Info & WhatsApp Contact */}
         <div className="flex flex-col space-y-3 text-sm">
           <h4 className="font-bold text-white mb-4 uppercase tracking-widest text-xs">Information</h4>
           <Link to="/about" className="text-brand-border hover:text-white transition-colors">About Us</Link>
           <Link to="/contact" className="text-brand-border hover:text-white transition-colors">Contact</Link>
           <Link to="/care-guide" className="text-brand-border hover:text-white transition-colors">Care Guide</Link>
           <Link to="/shipping" className="text-brand-border hover:text-white transition-colors">Shipping & Returns</Link>
+          <a
+            href={WHATSAPP_CONTACT.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 text-brand-border hover:text-white transition-colors pt-2"
+          >
+            <WhatsAppIcon className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span>
+              Contact on WhatsApp:{' '}
+              <span className="underline underline-offset-4">{WHATSAPP_CONTACT.displayNumber}</span>
+            </span>
+          </a>
         </div>
 
         {/* Account Links */}
@@ -50,8 +42,24 @@ export default function Footer() {
           <h4 className="font-bold text-white mb-4 uppercase tracking-widest text-xs">Account</h4>
           <Link to="/account/login" className="text-brand-border hover:text-white transition-colors">Sign In</Link>
           <Link to="/account/register" className="text-brand-border hover:text-white transition-colors">Create Account</Link>
-          <Link to="/wishlist" className="text-brand-border hover:text-white transition-colors">Wishlist</Link>
-          <Link to="/account" className="text-brand-border hover:text-white transition-colors">Orders</Link>
+        </div>
+
+        {/* Follow Us */}
+        <div className="flex flex-col space-y-3 text-sm">
+          <h4 className="font-bold text-white mb-4 uppercase tracking-widest text-xs">Follow Us</h4>
+          {SOCIAL_LINKS.map((social) => (
+            <a
+              key={social.id}
+              href={social.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2.5 text-brand-border hover:text-white transition-colors"
+            >
+              <SocialIcon id={social.id} className="w-4 h-4 shrink-0" />
+              <span>{social.name}</span>
+              <span className="text-xs text-brand-taupe">{social.handle}</span>
+            </a>
+          ))}
         </div>
 
       </div>

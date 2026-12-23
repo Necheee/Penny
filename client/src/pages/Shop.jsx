@@ -4,6 +4,9 @@ import { useProducts } from '../context/ProductContext';
 import { SlidersHorizontal, ChevronDown, Check, X, RotateCcw, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import ProductCard from '../components/shop/ProductCard';
+import { COLOR_FAMILIES, getColorSwatchStyle } from '../utils/colors';
+
+export { COLOR_FAMILIES };
 
 export const MATERIAL_OPTIONS = [
   { id: 'linen', label: 'Linen', match: ['linen'] },
@@ -17,46 +20,6 @@ export const FIT_OPTIONS = [
   { id: 'body-fit', label: 'Body-fit', match: ['body-fit', 'body', 'slim', 'fitted', 'tailored'] },
   { id: 'relaxed', label: 'Relaxed', match: ['relaxed', 'boxy', 'regular', 'casual', 'classic'] },
   { id: 'oversized', label: 'Oversized', match: ['oversiz', 'oversized', 'drop shoulder'] }
-];
-
-export const COLOR_FAMILIES = [
-  {
-    id: 'core-neutrals',
-    label: 'Core Neutrals',
-    description: 'Black, White, Cream/Beige, Ash/Grey',
-    colors: ['Black', 'White', 'Cream', 'Beige', 'Ash', 'Grey', 'Gray', 'Charcoal', 'Taupe', 'Sand', 'Off-White'],
-    swatches: [
-      { name: 'Black', hex: '#1C1C1C' },
-      { name: 'White', hex: '#FFFFFF', border: true },
-      { name: 'Cream / Beige', hex: '#F5F2EB', border: true },
-      { name: 'Ash / Grey', hex: '#9E9E9E' },
-    ]
-  },
-  {
-    id: 'earth-tones',
-    label: 'Earth Tones',
-    description: 'Olive, Forest Green, Camel, Coffee Brown',
-    colors: ['Olive', 'Forest Green', 'Green', 'Camel', 'Coffee Brown', 'Brown', 'Khaki', 'Tan'],
-    swatches: [
-      { name: 'Olive', hex: '#556B2F' },
-      { name: 'Forest Green', hex: '#1E392A' },
-      { name: 'Camel', hex: '#C19A6B' },
-      { name: 'Coffee Brown', hex: '#4B3621' },
-    ]
-  },
-  {
-    id: 'seasonal-accents',
-    label: 'Seasonal Accents',
-    description: 'Burgundy, Burnt Orange, Baby Pink, Sky Blue, Striped Sky Blue, Navy',
-    colors: ['Burgundy', 'Burnt Orange', 'Baby Pink', 'Pink', 'Sky Blue', 'Striped Sky Blue', 'Blue', 'Navy', 'Indigo'],
-    swatches: [
-      { name: 'Burgundy', hex: '#6B1D2F' },
-      { name: 'Burnt Orange', hex: '#CC5500' },
-      { name: 'Baby Pink', hex: '#F4C2C2' },
-      { name: 'Sky Blue', hex: '#87CEEB' },
-      { name: 'Navy', hex: '#000080' },
-    ]
-  }
 ];
 
 export default function Shop() {
@@ -665,11 +628,11 @@ export default function Shop() {
                           {fam.label}
                         </span>
                         <div className="flex items-center -space-x-1">
-                          {fam.swatches.slice(0, 4).map((sw, idx) => (
+                          {fam.swatches.map((sw, idx) => (
                             <span 
                               key={idx} 
                               className="w-3.5 h-3.5 rounded-full border border-neutral-300 inline-block shadow-2xs" 
-                              style={{ backgroundColor: sw.hex }}
+                              style={getColorSwatchStyle(sw.name, sw.hex)}
                               title={sw.name}
                             />
                           ))}

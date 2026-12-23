@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Upload, X, CheckCircle2, Cloud, Loader2, Archive, Star, Trash2, Plus } from 'lucide-react';
+import { getColorHex, getColorSwatchStyle } from '../../utils/colors';
 
 export default function ProductFormModal({
   isOpen,
@@ -297,7 +298,7 @@ export default function ProductFormModal({
           ...(existing?.id ? { id: existing.id } : {}),
           size,
           colorName: color,
-          colorHex: existing?.colorHex || null,
+          colorHex: getColorHex(color, existing?.colorHex),
           stockQuantity: formData.inStock === false
             ? 0
             : Math.max(0, Number(existing?.stockQuantity ?? defaultQty)),
@@ -663,11 +664,12 @@ export default function ProductFormModal({
                             const updated = isSelected ? curr.filter(col => col !== c) : [...curr, c];
                             setFormData(prev => ({ ...prev, colors: updated }));
                           }}
-                          className={`text-[10px] px-2 py-0.5 rounded-xs border transition-colors cursor-pointer ${
+                          className={`text-[10px] px-2 py-0.5 rounded-xs border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                             isSelected ? 'bg-brand-charcoal text-white font-bold border-brand-charcoal' : 'bg-white text-neutral-600 border-neutral-200 hover:border-neutral-300'
                           }`}
                         >
-                          {isSelected ? '✓ ' : ''}{c}
+                          <span className="w-2.5 h-2.5 rounded-full border border-black/15 shrink-0" style={getColorSwatchStyle(c)} />
+                          <span>{isSelected ? '✓ ' : ''}{c}</span>
                         </button>
                       );
                     })}
@@ -688,11 +690,12 @@ export default function ProductFormModal({
                             const updated = isSelected ? curr.filter(col => col !== c) : [...curr, c];
                             setFormData(prev => ({ ...prev, colors: updated }));
                           }}
-                          className={`text-[10px] px-2 py-0.5 rounded-xs border transition-colors cursor-pointer ${
+                          className={`text-[10px] px-2 py-0.5 rounded-xs border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                             isSelected ? 'bg-brand-charcoal text-white font-bold border-brand-charcoal' : 'bg-white text-neutral-600 border-neutral-200 hover:border-neutral-300'
                           }`}
                         >
-                          {isSelected ? '✓ ' : ''}{c}
+                          <span className="w-2.5 h-2.5 rounded-full border border-black/15 shrink-0" style={getColorSwatchStyle(c)} />
+                          <span>{isSelected ? '✓ ' : ''}{c}</span>
                         </button>
                       );
                     })}
@@ -713,11 +716,12 @@ export default function ProductFormModal({
                             const updated = isSelected ? curr.filter(col => col !== c) : [...curr, c];
                             setFormData(prev => ({ ...prev, colors: updated }));
                           }}
-                          className={`text-[10px] px-2 py-0.5 rounded-xs border transition-colors cursor-pointer ${
+                          className={`text-[10px] px-2 py-0.5 rounded-xs border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                             isSelected ? 'bg-brand-charcoal text-white font-bold border-brand-charcoal' : 'bg-white text-neutral-600 border-neutral-200 hover:border-neutral-300'
                           }`}
                         >
-                          {isSelected ? '✓ ' : ''}{c}
+                          <span className="w-2.5 h-2.5 rounded-full border border-black/15 shrink-0" style={getColorSwatchStyle(c)} />
+                          <span>{isSelected ? '✓ ' : ''}{c}</span>
                         </button>
                       );
                     })}

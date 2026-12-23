@@ -3,17 +3,29 @@ import { useAuth } from './AuthContext';
 
 const NotificationContext = createContext();
 
+const parseStoredArray = (key) => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
 export function NotificationProvider({ children }) {
   const { user } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [hasUnreadNotifications, setHasUnreadNotifications] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   const fetchNotifications = useCallback(async () => {
     if (!user) {
       setNotifications([]);
       setHasUnreadNotifications(false);
       setUnreadCount(0);
+      setSessionExpired(false);
       return;
     }
 
@@ -23,21 +35,30 @@ export function NotificationProvider({ children }) {
       const userId = user.id || '';
       const token = localStorage.getItem('penny_customer_token');
 
+      if (!token) {
+        setSessionExpired(true);
+        return;
+      }
+
+      let gotUnauthorized = false;
+
       // 1. Fetch cloud notifications state (seen & dismissed)
       let cloudDismissed = [];
       let cloudSeen = [];
       try {
         const stateRes = await fetch(`/api/auth/notifications-state?email=${encodeURIComponent(userEmail)}&userId=${encodeURIComponent(userId)}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: { Authorization: `Bearer ${token}` },
         });
-        if (stateRes.ok) {
+        if (stateRes.status === 401) {
+          gotUnauthorized = true;
+        } else if (stateRes.ok) {
           const stateData = await stateRes.json();
           cloudDismissed = Array.isArray(stateData.dismissedNotifications) ? stateData.dismissedNotifications : [];
           cloudSeen = Array.isArray(stateData.seenNotifications) ? stateData.seenNotifications : [];
           if (cloudDismissed.length > 0) {
+            const currentLocal = parseStoredArray('penny_dismissed_notifications');
+            const merged = Array.from(new Set([...currentLocal, ...cloudDismissed]));
             try {
-              const currentLocal = JSON.parse(localStorage.getItem('penny_dismissed_notifications') || '[]');
-              const merged = Array.from(new Set([...currentLocal, ...cloudDismissed]));
               localStorage.setItem('penny_dismissed_notifications', JSON.stringify(merged));
             } catch {}
           }
@@ -53,9 +74,11 @@ export function NotificationProvider({ children }) {
         if (userFullName) queryParams.append('customer', userFullName);
 
         const res = await fetch(`/api/payments/my-orders?${queryParams.toString()}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: { Authorization: `Bearer ${token}` },
         });
-        if (res.ok) {
+        if (res.status === 401) {
+          gotUnauthorized = true;
+        } else if (res.ok) {
           const data = await res.json();
           backendOrders = Array.isArray(data.data) ? data.data : [];
         }
@@ -69,25 +92,24 @@ export function NotificationProvider({ children }) {
       });
 
       // Filter out dismissed notifications (merging local + cloud)
-      let dismissedIds = new Set(cloudDismissed);
-      try {
-        const localDismissed = JSON.parse(localStorage.getItem('penny_dismissed_notifications') || '[]');
-        localDismissed.forEach(id => dismissedIds.add(id));
-      } catch (e) {}
-
+      const dismissedIds = new Set([...cloudDismissed, ...parseStoredArray('penny_dismissed_notifications')]);
       const activeOrders = userOrders.filter(ord => !dismissedIds.has(ord.id));
 
       // 4. Fetch customer care inquiries
       let userInquiries = [];
       try {
         const inqRes = await fetch(`/api/contact/my-inquiries?email=${encodeURIComponent(user.email)}&userId=${encodeURIComponent(user.id || '')}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: { Authorization: `Bearer ${token}` },
         });
-        if (inqRes.ok) {
+        if (inqRes.status === 401) {
+          gotUnauthorized = true;
+        } else if (inqRes.ok) {
           const inqData = await inqRes.json();
           userInquiries = Array.isArray(inqData.data) ? inqData.data : [];
         }
       } catch (e) {}
+
+      setSessionExpired(gotUnauthorized);
 
       const repliedInquiries = userInquiries.filter(i => (i.reply || i.status === 'replied') && !dismissedIds.has(i.id));
 
@@ -129,12 +151,7 @@ export function NotificationProvider({ children }) {
       setNotifications(items);
 
       // Check against seen notification keys (merging local + cloud)
-      let seenKeys = new Set(cloudSeen);
-      try {
-        const localSeen = JSON.parse(localStorage.getItem('penny_seen_notifications') || '[]');
-        localSeen.forEach(k => seenKeys.add(k));
-      } catch (e) {}
-
+      const seenKeys = new Set([...cloudSeen, ...parseStoredArray('penny_seen_notifications')]);
       const unreadItems = items.filter(item => !seenKeys.has(item.versionKey));
 
       // If user is actively viewing the notifications tab, mark them seen immediately to prevent persistent badge
@@ -143,18 +160,24 @@ export function NotificationProvider({ children }) {
         (new URLSearchParams(window.location.search).get('tab') === 'notifications' || sessionStorage.getItem('penny_account_tab') === 'notifications');
 
       if (isViewingNotifications && unreadItems.length > 0) {
-        const existing = JSON.parse(localStorage.getItem('penny_seen_notifications') || '[]');
+        const existing = parseStoredArray('penny_seen_notifications');
         const updated = Array.from(new Set([...existing, ...items.map(n => n.versionKey)]));
-        localStorage.setItem('penny_seen_notifications', JSON.stringify(updated));
+        try {
+          localStorage.setItem('penny_seen_notifications', JSON.stringify(updated));
+          const repliedInqIds = repliedInquiries.map(i => i.id);
+          if (repliedInqIds.length > 0) {
+            const seenInqs = parseStoredArray('penny_seen_inquiries');
+            localStorage.setItem('penny_seen_inquiries', JSON.stringify(Array.from(new Set([...seenInqs, ...repliedInqIds]))));
+            window.dispatchEvent(new Event('penny_inquiries_seen'));
+          }
+        } catch {}
         setUnreadCount(0);
         setHasUnreadNotifications(false);
-        if (token) {
-          fetch('/api/auth/notifications-state', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ email: user.email, userId: user.id, seenNotifications: updated }),
-          }).catch(() => {});
-        }
+        fetch('/api/auth/notifications-state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ email: user.email, userId: user.id, seenNotifications: updated }),
+        }).catch(() => {});
       } else {
         setUnreadCount(unreadItems.length);
         setHasUnreadNotifications(unreadItems.length > 0);
@@ -163,6 +186,40 @@ export function NotificationProvider({ children }) {
       console.warn('Error fetching notifications:', err);
     }
   }, [user]);
+
+  // Mark specific notification versionKeys as seen without clearing unrelated notifications
+  const markSpecificAsSeen = useCallback((versionKeys = []) => {
+    if (!Array.isArray(versionKeys) || versionKeys.length === 0) return;
+
+    try {
+      const existing = parseStoredArray('penny_seen_notifications');
+      const updated = Array.from(new Set([...existing, ...versionKeys]));
+      localStorage.setItem('penny_seen_notifications', JSON.stringify(updated));
+
+      const seenSet = new Set(updated);
+      const remainingUnread = notifications.filter(item => !seenSet.has(item.versionKey));
+      setUnreadCount(remainingUnread.length);
+      setHasUnreadNotifications(remainingUnread.length > 0);
+
+      if (user) {
+        const token = localStorage.getItem('penny_customer_token');
+        if (token) {
+          fetch('/api/auth/notifications-state', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              email: user.email,
+              userId: user.id,
+              seenNotifications: updated,
+            }),
+          }).catch(() => {});
+        }
+      }
+    } catch (e) {}
+  }, [notifications, user]);
 
   // Mark all active notifications as seen with cross-device cloud sync
   const markAllAsSeen = useCallback((targetNotifications) => {
@@ -176,24 +233,33 @@ export function NotificationProvider({ children }) {
     if (listToMark.length === 0) return;
 
     try {
-      const existing = JSON.parse(localStorage.getItem('penny_seen_notifications') || '[]');
+      const existing = parseStoredArray('penny_seen_notifications');
       const updated = Array.from(new Set([...existing, ...listToMark.map(n => n.versionKey)]));
       localStorage.setItem('penny_seen_notifications', JSON.stringify(updated));
 
+      const inquiryIds = listToMark.filter(n => n.type === 'inquiry').map(n => n.id);
+      if (inquiryIds.length > 0) {
+        const seenInqs = parseStoredArray('penny_seen_inquiries');
+        localStorage.setItem('penny_seen_inquiries', JSON.stringify(Array.from(new Set([...seenInqs, ...inquiryIds]))));
+        window.dispatchEvent(new Event('penny_inquiries_seen'));
+      }
+
       if (user) {
         const token = localStorage.getItem('penny_customer_token');
-        fetch('/api/auth/notifications-state', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            email: user.email,
-            userId: user.id,
-            seenNotifications: updated,
-          }),
-        }).catch(() => {});
+        if (token) {
+          fetch('/api/auth/notifications-state', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              email: user.email,
+              userId: user.id,
+              seenNotifications: updated,
+            }),
+          }).catch(() => {});
+        }
       }
     } catch (e) {}
   }, [notifications, user]);
@@ -220,7 +286,9 @@ export function NotificationProvider({ children }) {
       notifications,
       unreadCount,
       hasUnreadNotifications,
+      sessionExpired,
       markAllAsSeen,
+      markSpecificAsSeen,
       refreshNotifications: fetchNotifications
     }}>
       {children}
@@ -235,7 +303,9 @@ export function useNotifications() {
       notifications: [],
       unreadCount: 0,
       hasUnreadNotifications: false,
+      sessionExpired: false,
       markAllAsSeen: () => {},
+      markSpecificAsSeen: () => {},
       refreshNotifications: () => {}
     };
   }

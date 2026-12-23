@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Layout from './components/layout/Layout';
 import Home from './pages/Home';
@@ -27,14 +28,21 @@ import { ProductProvider } from './context/ProductContext';
 import { NotificationProvider } from './context/NotificationContext';
 import CartDrawer from './components/cart/CartDrawer';
 import ScrollToTop from './components/common/ScrollToTop';
+import SignatureIntro from './components/common/SignatureIntro';
 
 function App() {
+  const [showIntro, setShowIntro] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.location.pathname === '/';
+  });
+
   return (
     <AuthProvider>
       <NotificationProvider>
         <ProductProvider>
           <WishlistProvider>
             <CartProvider>
+              {showIntro && <SignatureIntro onComplete={() => setShowIntro(false)} />}
               <Router>
                 <ScrollToTop />
                 <ModalProvider>
