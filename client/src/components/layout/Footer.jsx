@@ -4,7 +4,7 @@ import { SOCIAL_LINKS, WHATSAPP_CONTACT, SocialIcon, WhatsAppIcon } from '../../
 export default function Footer() {
   return (
     <footer className="bg-brand-charcoal text-brand-offwhite pt-16 pb-8 px-6 md:px-12 mt-auto border-t border-brand-charcoal">
-      <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 lg:gap-8">
+      <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr] gap-12 lg:gap-8">
         
         {/* Brand Column */}
         <div className="flex flex-col space-y-4">
@@ -16,25 +16,13 @@ export default function Footer() {
           </p>
         </div>
 
-        {/* Info & WhatsApp Contact */}
+        {/* Info Links */}
         <div className="flex flex-col space-y-3 text-sm">
           <h4 className="font-bold text-white mb-4 uppercase tracking-widest text-xs">Information</h4>
           <Link to="/about" className="text-brand-border hover:text-white transition-colors">About Us</Link>
           <Link to="/contact" className="text-brand-border hover:text-white transition-colors">Contact</Link>
           <Link to="/care-guide" className="text-brand-border hover:text-white transition-colors">Care Guide</Link>
           <Link to="/shipping" className="text-brand-border hover:text-white transition-colors">Shipping & Returns</Link>
-          <a
-            href={WHATSAPP_CONTACT.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 text-brand-border hover:text-white transition-colors pt-2"
-          >
-            <WhatsAppIcon className="w-4 h-4 shrink-0 text-emerald-400" />
-            <span>
-              Contact on WhatsApp:{' '}
-              <span className="underline underline-offset-4">{WHATSAPP_CONTACT.displayNumber}</span>
-            </span>
-          </a>
         </div>
 
         {/* Account Links */}
@@ -44,22 +32,39 @@ export default function Footer() {
           <Link to="/account/register" className="text-brand-border hover:text-white transition-colors">Create Account</Link>
         </div>
 
+        {/* Contact Us */}
+        <div className="flex flex-col space-y-3 text-sm">
+          <h4 className="font-bold text-white mb-4 uppercase tracking-widest text-xs">Contact Us</h4>
+          <a
+            href={WHATSAPP_CONTACT.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Chat on WhatsApp at ${WHATSAPP_CONTACT.displayNumber}`}
+            className="inline-flex items-center gap-2 text-brand-border hover:text-white transition-colors"
+          >
+            <WhatsAppIcon className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span>{WHATSAPP_CONTACT.displayNumber}</span>
+          </a>
+        </div>
+
         {/* Follow Us */}
         <div className="flex flex-col space-y-3 text-sm">
           <h4 className="font-bold text-white mb-4 uppercase tracking-widest text-xs">Follow Us</h4>
-          {SOCIAL_LINKS.map((social) => (
-            <a
-              key={social.id}
-              href={social.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2.5 text-brand-border hover:text-white transition-colors"
-            >
-              <SocialIcon id={social.id} className="w-4 h-4 shrink-0" />
-              <span>{social.name}</span>
-              <span className="text-xs text-brand-taupe">{social.handle}</span>
-            </a>
-          ))}
+          <div className="flex items-center gap-4">
+            {SOCIAL_LINKS.map((social) => (
+              <a
+                key={social.id}
+                href={social.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${social.name} (${social.handle})`}
+                title={`${social.name} (${social.handle})`}
+                className="text-brand-border hover:text-white transition-colors"
+              >
+                <SocialIcon id={social.id} className="w-5 h-5" />
+              </a>
+            ))}
+          </div>
         </div>
 
       </div>

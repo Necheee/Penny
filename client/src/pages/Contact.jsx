@@ -270,14 +270,14 @@ export default function Contact() {
           <p className="text-[13px] text-brand-charcoal/70">care@pennymenswear.com</p>
         </div>
         <div>
-          <h3 className="text-[11px] uppercase tracking-widest font-bold mb-2">Contact on WhatsApp</h3>
+          <h3 className="text-[11px] uppercase tracking-widest font-bold mb-2">Contact Us</h3>
           <a
             href={WHATSAPP_CONTACT.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 text-[13px] text-brand-charcoal/80 hover:text-black underline underline-offset-4 transition-colors"
+            className="inline-flex items-center gap-2 text-[13px] text-brand-charcoal/80 hover:text-black transition-colors"
           >
-            <WhatsAppIcon className="w-4 h-4 text-emerald-700" />
+            <WhatsAppIcon className="w-4 h-4 shrink-0 text-emerald-700" />
             <span>{WHATSAPP_CONTACT.displayNumber}</span>
           </a>
         </div>
