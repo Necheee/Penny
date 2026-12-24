@@ -314,7 +314,7 @@ export default function Header() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-brand-taupe mb-3">
                     Follow Us
                   </p>
-                  <div className="flex flex-col space-y-2.5">
+                  <div className="flex items-center gap-5">
                     {SOCIAL_LINKS.map((social) => (
                       <a
                         key={social.id}
@@ -322,11 +322,11 @@ export default function Header() {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={closeMenu}
-                        className="flex items-center gap-2.5 text-sm font-normal text-brand-charcoal/85 hover:text-brand-taupe transition-colors"
+                        aria-label={`${social.name} (${social.handle})`}
+                        title={`${social.name} (${social.handle})`}
+                        className="text-brand-charcoal hover:text-brand-taupe transition-colors"
                       >
-                        <SocialIcon id={social.id} className="w-4 h-4 shrink-0" />
-                        <span>{social.name}</span>
-                        <span className="text-xs text-brand-taupe">{social.handle}</span>
+                        <SocialIcon id={social.id} className="w-5 h-5" />
                       </a>
                     ))}
                   </div>
